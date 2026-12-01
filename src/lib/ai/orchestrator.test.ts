@@ -294,7 +294,7 @@ describe("钩子", () => {
     });
 
     expect(order.length).toBeGreaterThan(10);
-    // 每个 decide 后面紧跟它自己的 done —— 这是阶段 5 打字机效果的前提
+    // 等待每个决策的回调，以便界面依次展示发言。
     for (const [i, entry] of order.entries()) {
       if (entry.startsWith("decide:")) {
         expect(order[i + 1]).toBe(entry.replace("decide:", "decide-done:"));

@@ -1,19 +1,6 @@
 /**
- * AiClient 的真实实现。
- *
- * 【只在服务端运行】本文件持有 apiKey，浏览器侧走 remote.ts 经
- * src/app/api/ai/route.ts 转发，API key 绝不进浏览器包。
- *
- * 【重试也在服务端】一次 HTTP 请求内跑完 N 次模型调用，而不是让浏览器来回 N 趟。
- *
- * 【只有"模型说了胡话"才兜底】校验失败重试 maxRetries 次，用尽则在 legalActions 里
- * 随机兜底并标记 fallback: true。配置错误与网络错误一律**抛**，理由有两条：
- * 1. `fallback` 率是判断 prompt 好不好的唯一指标（阶段 4 完成标准的"超过 5%"），
- *    把 401 也算进去这条判据就废了；
- * 2. key 配错时静默兜底会跑出整局随机 AI，而你完全看不出来。
- *
- * 【协议】只做 OpenAI 兼容的 /chat/completions：deepseek / qwen / openai
- * 以及任何兼容网关都说这一套。别的协议请走兼容层，不要在这里长出第二套分支。
+ * OpenAI 兼容的服务端客户端。浏览器通过 remote.ts 请求 /api/ai，密钥留在服务端。
+ * 输出校验失败时重试，耗尽后才从合法动作中兜底。配置和上游错误向调用方报告。
  */
 import { createMockAiClient } from "./mock";
 import { buildPrompt } from "./prompt";
@@ -167,7 +154,7 @@ export function providerConfigFromUserConfig(input: UserLlmConfig): LlmProviderC
     apiKey: config.apiKey,
     baseUrl,
     model: config.model,
-    temperature: config.temperature,
+    temperature: config.temperature ?? null,
     maxTokens: config.maxTokens,
     extraBody: config.extraBody,
   };

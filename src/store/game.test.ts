@@ -12,8 +12,8 @@ import { createRng } from "@/lib/game/rng";
 import { createGame, makePlaceholderPersonas } from "@/lib/game/setup";
 import { PREVIEW_AVATAR_SEED } from "@/lib/seat-avatar";
 import { toDisplaySeatNumber } from "@/lib/seat-number";
-import { describeTurn } from "@/components/action-panel-model";
-import { describeGameOver } from "@/components/game-over-model";
+import { describeTurn } from "@/components/actions/action-panel-model";
+import { describeGameOver } from "@/components/review/game-over-model";
 import type { AiDecisionKind, AiDecisionRequest, GameAction, PlayerId } from "@/lib/game/types";
 import { createMockAiClient } from "@/lib/ai/mock";
 import type { HumanTurn } from "@/lib/ai/orchestrator";
@@ -448,17 +448,7 @@ describe("跑完整一局", () => {
   });
 });
 
-/**
- * 阶段 5 完成标准第一条：**人类以梅林身份完整玩完一局，含刺杀阶段**。
- *
- * 【和上面那条的区别】上面那条只证明"能给引擎喂合法动作"。这一条锁死了三件事：
- * 人类是梅林（信息最多、最容易被泄漏坑到的角色）、对局真的走到了刺杀、
- * 而且**出牌一律经由 describeTurn 拼出的表单**——也就是"只会点面板的玩家"能打完，
- * 而不是"能直接调引擎 API 的人"能打完。
- *
- * 这也是全项目唯一一条把 store → orchestrator → 引擎 → 操作面板 → 复盘面板
- * 串起来跑的端到端。
- */
+/** 用面板视图模型生成梅林的每一步操作，验证包含刺杀与复盘的完整流程。 */
 describe("以梅林身份完整玩完一局", () => {
   /** 面板拼出来的动作。每一手都走 describeTurn，认不出的形状直接失败 */
   function fromPanel(turn: HumanTurn): GameAction {

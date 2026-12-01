@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { describeGameOver } from "@/components/game-over-model";
+import { describeGameOver } from "@/components/review/game-over-model";
 import { zh } from "@/i18n/messages.zh";
 import { createMockAiClient } from "@/lib/ai/mock";
 import { runGame, type DecisionRecord } from "@/lib/ai/orchestrator";

@@ -372,11 +372,6 @@ describe("selfExposure", () => {
     expect(selfExposure({ roleLabel: "忠臣", content: "我怀疑谁是梅林" }, "zh")).toBeNull();
   });
 
-  /**
-   * 【英文那支必须单独验】它是 docs/todos.md §6.3 那个"新语言的自曝率验一遍"
-   * 指标的**检测器本身**。检测器坏了，英文对局会安静地报出 0 条自曝——
-   * 那个漂亮的假数字比没有数字更糟。
-   */
   it("en 的自曝前缀认得出 As Merlin / I'm the Assassin 这几种说法", () => {
     const blatant = [
       "As Merlin, I would suggest",

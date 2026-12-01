@@ -1,8 +1,8 @@
 import { PGlite } from "@electric-sql/pglite";
 import { readFileSync, readdirSync } from "node:fs";
 import { beforeAll, afterAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { savedGame } from "../active-game.test-helpers";
-import type { ActiveGameEnvelope, ActiveGameSnapshot } from "../active-game";
+import { savedGame } from "../active-game/test-helpers";
+import type { ActiveGameEnvelope, ActiveGameSnapshot } from "../active-game/snapshot";
 import { runGame } from "../ai/orchestrator";
 import { createMockAiClient } from "../ai/mock";
 import { createRng } from "../game";

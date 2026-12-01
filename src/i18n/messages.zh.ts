@@ -189,8 +189,9 @@ export const zh = {
       modelPlaceholder: "例如 deepseek-chat / gpt-5-nano",
       baseUrl: "Base URL",
       baseUrlPlaceholder: "留空使用 provider 默认地址",
+      qwenBaseUrlHint: "使用 QwenCloud 时，请填写按量付费 Key 所在区域的 Base URL。",
       temperature: "Temperature",
-      temperaturePlaceholder: "0-2，default 表示不发送",
+      temperatureHint: "留空使用模型默认值，也可填 0–2。使用 gpt-5-nano 时请留空。",
       maxTokens: "Max tokens",
       maxTokensPlaceholder: "留空使用 provider 默认值",
       extraBody: "Extra body JSON",
@@ -317,7 +318,7 @@ export const zh = {
     },
   },
 
-  /** ThinkingIndicator.tsx。等模型时全屏唯一会动的东西 */
+  /** 圆桌中央的 AI 等待提示。 */
   thinking: {
     title: "AI 正在行动",
     single: (kind: AiDecisionKind, who: string) => `${who}${zh.thinking.kind[kind]}`,
@@ -785,7 +786,6 @@ export const zh = {
     modelCallsAria: "切换是否调用模型",
     modelCallsOn: "remote · 调用模型",
     modelCallsOff: "mock · 不调用模型",
-    /** checkConfig 的 warning。阶段 3 会把 issue.message 也换成结构化的 */
     balanceNote: (message: string) => `${message}。这是平衡性建议，不阻止开局。`,
     /** 不落座时给的一句说明。**不是错误**，所以不拦开局 */
     spectateHint: "不落座就是全 AI 对局，你只看。身份默认全部扣着，随时可以自己翻。",

@@ -1,15 +1,6 @@
 /**
- * 驱动循环：把引擎、AI 层、人类玩家接成一局完整的游戏。
- *
- * 【这是最后一道合法性闸】LLM 可能返回**形状合法但规则非法**的动作——
- * `team: [0, 0, 1]` 座位重复、人数不对、刺杀一个不存在的座位。zod 只管形状；
- * `assertLegal` 能拦，但它要 `GameState`，而 `client.ts` 只有 `PlayerView`，**它验不了**。
- * orchestrator 是第一个同时拿到状态和 AI 答案的地方，所以这道闸只能在这里补。
- * 不补的话，真实模型跑到一半会直接抛 EngineError 把整局打死。
- *
- * 【本文件跑在浏览器】所以它 import 的是 mock.ts 与 remote.ts，
- * **一行都不能 import client.ts**——那会把服务端代码和 apiKey 的读取路径拖进浏览器包。
- * orchestrator.test.ts 有一条源码断言钉住这件事。
+ * 驱动层持有完整状态，用 assertLegal 复核 AI 候选动作后再交给引擎。
+ * 浏览器经 remote.ts 调用模型服务，client.ts 留在服务端。
  */
 import {
   assertLegal,
@@ -172,11 +163,7 @@ export interface OrchestratorHooks {
   onCheckpoint?: (checkpoint: RunCheckpoint, committed?: DecisionRecord) => void | Promise<void>;
   /** 每次 reduce 之后。UI 用它更新 gameStateAtom */
   onState?: (state: GameState) => void | Promise<void>;
-  /**
-   * 每次 AI 决策之后，按座位序逐个调用（并发阶段也是）。
-   * **返回 promise 会被 await**——阶段 5 的"AI 发言之间停 800ms"就靠这个实现，
-   * 节奏控制是调用方的事，orchestrator 不管。
-   */
+  /** 每次 AI 决策后按提交顺序调用，并等待回调完成，以便驱动层控制节奏。 */
   onDecision?: (record: DecisionRecord) => void | Promise<void>;
 }
 
@@ -194,12 +181,7 @@ export interface RunGameOptions {
   /** 中途退出。玩家关掉页面后循环还在烧 token，是真会花钱的 */
   signal?: AbortSignal;
   maxRetries?: number;
-  /**
-   * 这一局的 AI 用哪种语言。缺省中文。
-   *
-   * 【开局定死，中途不跟着界面变】store 在起跑时取一次 localeAtom 传进来。
-   * 玩家中途切界面语言，AI 仍然说开局那种语言——一份 transcript 不该说到一半换语言。
-   */
+  /** 开局固定 AI 提示词的语言，恢复时继续使用存档中的语言。 */
   locale?: "zh" | "en";
 }
 
@@ -389,22 +371,7 @@ async function ensureLegal(
 // 主循环
 // ---------------------------------------------------------------------------
 
-/**
- * 跑到 GAME_OVER 为止，返回终局状态。
- *
- * 循环只有一条路径，**不按阶段分叉**：
- * ```
- * awaiting = getAwaitingPlayerIds(state)
- *   为空   → 走系统动作（START_GAME / NEXT）
- *   非空   → 每个人并发决策，再按座位序逐个 reduce
- * ```
- * 引擎已经把"同时行动"编码在 awaiting 的长度里（讨论/组队/刺杀恒为 1，
- * 投票/任务票/查看身份才会 >1），所以这里不需要再抄一张阶段表——
- * 理由与 legal.ts 的 PHASE_ACTIONS 只写一处同源。
- *
- * 并发的那一批**全部基于同一个 state 快照**：这就是"同时投票、看不到别人投了什么"
- * 的正确语义，也是 orchestrator.test.ts 专门钉住的一条。
- */
+/** 用同一循环处理系统动作、单人动作和并发批次，直到终局。 */
 export async function runGame(options: RunGameOptions): Promise<GameState> {
   const { rng, hooks, signal } = options;
   let state = options.checkpoint?.state ?? options.state;

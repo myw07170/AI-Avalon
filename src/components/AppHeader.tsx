@@ -4,7 +4,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { LocaleSwitcher } from "@/i18n/LocaleSwitcher";
 import { useMessages } from "@/i18n/useMessages";
-import { TutorialModal } from "./TutorialModal";
+import { TutorialModal } from "@/components/tutorial/TutorialModal";
 import { CrownIcon } from "./HeraldicIcon";
 
 /** Shared navigation stays in document flow; dialogs sit above it. */

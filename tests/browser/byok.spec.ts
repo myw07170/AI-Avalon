@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { savedGame } from "../../src/lib/active-game.test-helpers";
+import { savedGame } from "../../src/lib/active-game/test-helpers";
 import { createMockAiClient } from "../../src/lib/ai/mock";
 import { createRng } from "../../src/lib/game/rng";
 import type { AiDecisionKind, AiDecisionRequest } from "../../src/lib/game/types";

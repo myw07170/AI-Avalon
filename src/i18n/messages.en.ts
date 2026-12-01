@@ -157,8 +157,9 @@ export const en: Messages = {
       modelPlaceholder: "e.g. deepseek-chat / gpt-5-nano",
       baseUrl: "Base URL",
       baseUrlPlaceholder: "Leave blank for the provider default",
+      qwenBaseUrlHint: "For QwenCloud, use a pay-as-you-go API key and enter the Base URL for its region.",
       temperature: "Temperature",
-      temperaturePlaceholder: "0-2, or default to omit",
+      temperatureHint: "Enter 0–2 or leave blank for the model default. For gpt-5-nano, leave it blank.",
       maxTokens: "Max tokens",
       maxTokensPlaceholder: "Leave blank for provider default",
       extraBody: "Extra body JSON",
@@ -695,8 +696,6 @@ export const en: Messages = {
     modelCallsAria: "Toggle model calls",
     modelCallsOn: "remote · call model",
     modelCallsOff: "mock · no model calls",
-    // 【issue.message 目前仍是中文】阶段 3 会把 ConfigIssue 换成 code + params，
-    // 那之后这个参数才真的是本地化过的
     balanceNote: (message) => `${message}. This is a balance suggestion, not a blocker.`,
     spectateHint:
       "Leave every seat empty and the whole table is AI — you just watch. Identities " +

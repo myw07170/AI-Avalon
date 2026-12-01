@@ -1,22 +1,8 @@
 "use client";
 
 /**
- * Jotai atoms + 驱动层。React 世界与引擎/AI 层的唯一接缝。
- *
- * 【组件只能读 viewAtom】gameStateAtom 是全知视角，任何组件读它都视为 bug。
- * 终局复盘面板也不例外——它读的是 view.reveal，那是引擎批准公开的部分。
- * 观战局的 viewAtom 给的是 toSpectatorView 的结果，同样是引擎批准过的一份投影。
- *
- * 【"use client" 不是形式】它把本文件钉在客户端边界上：
- * Server Component 误 import 这里的 atom 会在构建期就炸，而不是在运行时
- * 悄悄把全知状态渲染进 HTML。
- *
- * 本文件的私有 atom 各自堵着一类 bug，**不要导出可写入口**：
- * - `decisionsAtom`   AI 心证，对局中读到就是泄漏（见 reviewDecisionsAtom）
- * - `pendingTurnAtom` 带着 promise 的 resolve，组件拿到就能绕过校验直接放行
- * - `abortAtom`       中止句柄，组件不该有能力单方面掐断循环
- * - `gateAtom`        暂停闸的 resume，拿到就能绕过 pausedAtom 单方面推进循环
- * - `seatAvatarSeedStateAtom` 头像 seed，只给组件一个只读派生 atom
+ * 游戏驱动与 UI 投影。组件通过派生 atom 读取受限视角，完整状态留在驱动层。
+ * 私有 atom 持有 AI 心证、玩家提交及暂停和中止句柄，公开入口负责检查权限与时机。
  */
 import { atom } from "jotai";
 import type { Getter, Setter } from "jotai/vanilla";
@@ -57,8 +43,8 @@ import { PREVIEW_AVATAR_SEED } from "@/lib/seat-avatar";
 import { createSavedReviewSnapshot } from "@/lib/reviews";
 import { GAME_REVIEWS_CHANGED_EVENT } from "@/lib/credits/events";
 import { GAME_CREDITS_CHANGED_EVENT } from "@/lib/credits/events";
-import { ActiveGamePersistence, SaveError } from "@/lib/active-game-client";
-import { InvalidActiveGameSnapshot, parseActiveGameSnapshot, type ActiveGameSnapshot, type ActiveGameSummary, type RunCheckpoint } from "@/lib/active-game";
+import { ActiveGamePersistence, SaveError } from "@/lib/active-game/client";
+import { InvalidActiveGameSnapshot, parseActiveGameSnapshot, type ActiveGameSnapshot, type ActiveGameSummary, type RunCheckpoint } from "@/lib/active-game/snapshot";
 import type { StatefulRng } from "@/lib/game/rng";
 
 const persistenceAtom = atom<ActiveGamePersistence | null>(null);
@@ -291,23 +277,8 @@ const seatAvatarSeedStateAtom = atom(PREVIEW_AVATAR_SEED);
 export const seatAvatarSeedAtom = atom((get) => get(seatAvatarSeedStateAtom));
 
 /**
- * 组件的唯一数据源。
- *
- * 没有对局时给 null——`toPlayerView` 对不存在的座位会抛 INTERNAL，
- * 判空是必须的，不是防御性编程。
- *
- * **观战局（mySeatAtom 为 null）走 toSpectatorView，不是给 null，更不是读
- * gameStateAtom。** 那是一份引擎批准过的独立投影：它带着全场身份（观战没有对手，
- * 信息隔离保护的是坐在桌上的人），但界面默认把牌全扣着——见 revealedSeatsAtom。
- *
- * 【类型是 AnyView，不是 PlayerView】观战那一支没有 selfId/selfRole。
- * 组件里 `player.id === view.selfId` 这类写法一行都不用改：观战时 selfId 是
- * 字面量 null，那些比较恒为 false，正是想要的行为。
- *
- * 【刻意不上 selectAtom 切片】每次 gameStateAtom 写入都会重算出一个全新的
- * view（两个投影都逐字段抄写、不做 memo），所有订阅者跟着重渲染。
- * 但写入节奏被下面的 paceMsAtom 卡在几百毫秒一次，组件也就十来个，
- * 这点开销可以忽略。真测出掉帧再切片，现在加就是没有消费者的死代码。
+ * 从当前座位投影视角，观战时使用独立的 SpectatorView。未建局时返回 null。
+ * 观战身份由 revealedRolesAtom 按翻牌状态公开。
  */
 export const viewAtom = atom<AnyView | null>((get) => {
   const state = get(gameStateAtom);
@@ -325,45 +296,18 @@ export const isSpectatingAtom = atom(
 // 运行状态
 // ---------------------------------------------------------------------------
 
-/**
- * "ready" 是刻意存在的一档：建局之后、循环启动之前。
- *
- * 引擎在 SETUP 阶段就已经发完牌，此时 toPlayerView 能给出 selfRole 和 knowledge，
- * 所以 RoleCard 的翻牌动效要在这一档里演。**必须有这一档**：orchestrator 对
- * ACKNOWLEDGE 不走 onHumanAction（decisionKindOf 返回 null 时直接落地），
- * 循环一旦起跑，ROLE_REVEAL 会被瞬间跳过，翻牌动效根本没有停留时间。
- */
+/** ready 留出建局后的翻牌时间。循环启动后会自动提交 ACKNOWLEDGE，迅速推进身份揭示。 */
 export type RunStatus = "idle" | "ready" | "running" | "interrupted" | "finished" | "error";
 
 export const runStatusAtom = atom<RunStatus>("idle");
 
-/**
- * 按 code 取出对应的文案函数再喂给它。
- *
- * 【这个断言是 TS 的已知限制，不是偷懒】`msg.actionProblem[p.code]` 与 `p` 是
- * 一对**相关联合**：键从 p.code 取，形状必然对得上，但 TS 不会把这两件事
- * 联系起来，只会把索引出的函数类型求交集，得到 never。
- * 把断言收在这一个函数里，目录那边每一条仍然是各自收窄过的强类型。
- */
+/** 文案函数与参数由同一个 code 选定，类型断言集中在这一处。 */
 function renderActionProblem(msg: Messages, problem: ActionProblem): string {
   const render = msg.actionProblem[problem.code] as (p: ActionProblem) => string;
   return render(problem);
 }
 
-/**
- * 错误的**来源**，不是错误的**文字**。【不导出】——组件只该拿到 errorAtom。
- *
- * 【为什么多这一层】错误文案要跟着语言走。存一句拼好的话，切语言时那句话
- * 就冻在原语言上了；存来源，errorAtom 派生的时候现拼，切语言当场跟着变。
- *
- * 三支的分界是"谁该看见它"：
- * - action：玩家误点。核心玩家文案，必须翻。
- * - engine：引擎不变量被破坏（"跑了 5000 步还没结束"）。那是 bug 诊断，
- *   任何语言的玩家都读不懂也不该读到——按 code 给一句人话，原文只进 console。
- * - ai：模型层出了问题（没配 key、上游 429）。同上，运维细节进 console，
- *   玩家看到的是"该做什么"那一句。
- * - raw：其余未知异常。已经是给人看的一句话了，原样透出。
- */
+/** 保存错误来源，以便切换语言时重新生成提示。引擎与模型的诊断原文只写入日志。 */
 type ErrorSource =
   | { kind: "action"; problem: ActionProblem }
   | { kind: "engine"; code: EngineErrorCode }
@@ -376,12 +320,6 @@ export const setRawErrorAtom = atom(null, (_get, set, text: string) => {
   set(errorSourceAtom, { kind: "raw", text });
 });
 
-/**
- * 给玩家看的一句话错误。非法提交与循环崩溃都落在这里。
- *
- * 【派生而不是可写】项目里没有 Jotai Provider（用的默认 store），所以这里
- * 直接 get(localeAtom) 就行，组件那一层一个字都不用改：它仍然是 string | null。
- */
 export const errorAtom = atom<string | null>((get) => {
   const src = get(errorSourceAtom);
   if (!src) return null;
@@ -424,50 +362,25 @@ const pendingTurnAtom = atom<PendingTurn | null>(null);
 /** 【不导出】中止只经由 resetGameAtom */
 const abortAtom = atom<AbortController | null>(null);
 
-/**
- * 暂停闸。【两个都不导出】
- *
- * `gateAtom` 存的是"当前挂着的那一手"的 resume，组件拿到它就能绕过 pausedAtom
- * 单方面推进循环——与 pendingTurnAtom 的 resolve 是同一类后门。
- * 组件的入口只有只读的 pausedAtom 和 togglePauseAtom。
- *
- * 存的是函数，写入时必须包一层（`set(gateAtom, () => fn)`），理由同 rngAtom。
- */
+/** 暂停句柄留在私有 atom。写入函数值时用一层闭包，防止 Jotai 把它当作 updater。 */
 const pauseStateAtom = atom(false);
 const gateAtom = atom<(() => void) | null>(null);
 
-/**
- * 建局时创建，起跑时复用。同一个实例贯穿发牌与决策，是确定性重放的前提。
- *
- * 存的是函数，所以写入时必须包一层（`set(rngAtom, () => rng)`），
- * 否则 jotai 会把它当成 updater 调用掉。
- */
+/** 发牌与决策使用同一随机源，以支持确定性重放。写入函数值时用一层闭包。 */
 const rngAtom = atom<RngFn | null>(null);
 
 // ---------------------------------------------------------------------------
 // 派生：组件的全部入口
 // ---------------------------------------------------------------------------
 
-/**
- * 轮到人类时的一手信息。
- *
- * `legalActions` 由引擎在正确时机算出（getLegalActions 要 GameState，组件读不到），
- * orchestrator 顺手把它和 view 一起递了过来。ActionPanel 直接读这里，全程不碰全知状态。
- */
+/** 合法动作由驱动层按当前状态生成。 */
 export const humanTurnAtom = atom<HumanTurn | null>(
   (get) => get(pendingTurnAtom)?.turn ?? null,
 );
 
 export const isMyTurnAtom = atom<boolean>((get) => get(pendingTurnAtom) !== null);
 
-/**
- * 现在有哪些 AI 在等模型。没人在等时为空数组。
- *
- * 【为什么必须有】AI 在想的时候界面一动不动，于是"15 秒"和"3 分钟"长得一模一样，
- * 玩家分不清是慢还是卡死。这是唯一能在对局中当场看出某次调用出问题的手段。
- *
- * 只含座位号与决策种类，**不含任何 payload**——那是 AI 心证，对局中读到就是开天眼。
- */
+/** 公开座位、决策种类和计时信息。载荷与 AI 心证留在私有状态中。 */
 export interface Thinking {
   /** 只在 UI 驱动层内用于并发请求归位，不含任何对局信息 */
   key: string;
@@ -486,17 +399,7 @@ export const revealAtom = atom<PlayerView["reveal"]>(
   (get) => get(viewAtom)?.reveal ?? null,
 );
 
-/**
- * 组队时的选人约束。
- *
- * 【为什么不调 getTeamConstraint】那个函数要 GameState。而它的两个字段在
- * PlayerView 里都有对应的公开投影——teamSize 就是 currentMission.teamSize，
- * candidateIds 就是全体座位（rules.md §4.1：队长可以选自己，也可以不选）。
- * 从 view 重推一遍，组件这条线上就不存在任何一处能摸到全知状态。
- *
- * TEAM_BUILDING 的 legalActions 只给一个模板动作（legal.ts 刻意不穷举
- * C(10,5)=252 种），所以选人界面必须靠这个约束自己拼 team。
- */
+/** 从公开视角恢复可选座位和队伍人数。组队的 legalActions 只提供模板。 */
 export const teamConstraintAtom = atom<TeamConstraint | null>((get) => {
   const view = get(viewAtom);
   if (!view) return null;
@@ -506,27 +409,13 @@ export const teamConstraintAtom = atom<TeamConstraint | null>((get) => {
   };
 });
 
-/**
- * 复盘面板的 AI reasoning 回放。
- *
- * 终局之前恒为空数组——闸门在这里，不是靠组件自觉。判据用 view.reveal 而不是
- * phase，因为 reveal 才是引擎明确批准公开的那一刻。
- */
+/** 只在引擎通过 view.reveal 公开终局信息后提供 AI 心证。 */
 export const reviewDecisionsAtom = atom<readonly DecisionRecord[]>((get) => {
   if (get(viewAtom)?.reveal == null) return EMPTY_DECISIONS;
   return get(decisionsAtom);
 });
 
-/**
- * 观战时的实时 AI 心证。
- *
- * 【这是 AI 心证的第二扇门，闸就在这一行】判据是**桌上没有人**。
- * 只要有人坐着，reasoning 就是对手的内心分析，边打边读等于开天眼——
- * 与 reviewDecisionsAtom 那条「终局之前恒空」同规格，leak.test.ts 两条一起钉着。
- *
- * 观战没有对手，所以这里放行。要显示哪几座是 MindPanel 按 revealedSeatsAtom
- * 自己筛的，那是剧透闸，不是信息隔离——两件事不要混。
- */
+/** 实时心证仅供全 AI 观战使用。MindPanel 再按已翻开的座位过滤显示。 */
 export const liveDecisionsAtom = atom<readonly DecisionRecord[]>((get) => {
   if (get(mySeatAtom) !== null) return EMPTY_DECISIONS;
   return get(decisionsAtom);
@@ -539,12 +428,7 @@ export const liveDecisionsAtom = atom<readonly DecisionRecord[]>((get) => {
 /** 循环是不是被按停了。只读——推进循环的能力不交给组件 */
 export const pausedAtom = atom((get) => get(pauseStateAtom));
 
-/**
- * 暂停 / 继续。
- *
- * 恢复时要**立刻**放掉当前挂着的那一手：只把 pauseStateAtom 改回 false，
- * 已经挂在 waitWhileGated 里的那个 promise 没人去 resolve，循环就再也不动了。
- */
+/** 继续时同时释放挂起的决策，否则等待中的 Promise 会一直阻塞循环。 */
 export const togglePauseAtom = atom(null, (get, set) => {
   const paused = get(pauseStateAtom);
   set(pauseStateAtom, !paused);
@@ -558,16 +442,7 @@ export const togglePauseAtom = atom(null, (get, set) => {
 
 const NO_SEATS: ReadonlySet<PlayerId> = Object.freeze(new Set<PlayerId>());
 
-/**
- * 观战者已经翻开的座位。**默认空集，也就是一桌牌全扣着。**
- *
- * 【为什么默认不给看】引擎那边 SpectatorView.roles 是全量的，一上来就铺开
- * 技术上毫无障碍——但那样"谁在撒谎"这件事就没有悬念了，而那恰好是观战唯一好看的地方。
- * 交给观战者自己翻，当推理题看和当剧场看就都成立，还能在同一局里随时切。
- *
- * 【它不是信息隔离边界】真正的边界是 liveDecisionsAtom 那一条。这里是剧透闸：
- * 翻开 3 号的心证，很可能顺带读到"我知道 5 号是坏人"。面板上写明了这一点。
- */
+/** 观战默认盖住所有身份，观战者可逐座翻开。 */
 export const revealedSeatsAtom = atom<ReadonlySet<PlayerId>>(NO_SEATS);
 
 /** 翻一张牌 / 扣回去。不存在的座位静默忽略，与 withHumanSeat 同口径 */
@@ -594,13 +469,7 @@ export const hideAllSeatsAtom = atom(null, (_get, set) => {
   void set(persistPreferencesAtom);
 });
 
-/**
- * 已翻开座位的身份。非观战局恒为 null。
- *
- * **组件只读这个，永远不直接读 view.roles。** 过滤只发生在这一处，
- * 下游（SeatTable 的染色、MindPanel 的筛选）就不必各自再实现一遍翻牌逻辑，
- * 也就不会出现"座位还扣着但心证已经露出来了"这种半开的状态。
- */
+/** 集中提供已翻开的观战身份。落座局返回 null。 */
 export const revealedRolesAtom = atom<Record<PlayerId, Role> | null>((get) => {
   const view = get(viewAtom);
   if (!view || view.selfId !== null) return null;
@@ -619,15 +488,7 @@ export const revealedRolesAtom = atom<Record<PlayerId, Role> | null>((get) => {
 
 export type AiMode = "mock" | "remote";
 
-/**
- * 【必须写成字面量】Next 只在构建时替换 `process.env.NEXT_PUBLIC_XXX` 这种写法，
- * 先解构或用变量做下标都不会被内联。理由同 orchestrator.resolveAiClient。
- *
- * 这里重复了一次那个判断而没有复用 `resolveAiClient`：那个函数只认环境变量，
- * 给不出 SetupScreen 需要的"用户手动切换"入口，而它的函数体被 orchestrator.test.ts
- * 的源码断言钉着，为一个 UI 开关去改不划算。首页开关默认调用模型，开发时可用
- * NEXT_PUBLIC_AI_MODE=mock 显式关掉。
- */
+/** 客户端环境变量使用字面量属性访问，供 Next.js 在构建时内联。 */
 export const DEFAULT_AI_MODE: AiMode =
   process.env.NEXT_PUBLIC_AI_MODE === "mock" ? "mock" : "remote";
 
@@ -646,14 +507,7 @@ export const paceMsAtom = atom(
   (_get, set, value: number) => { set(paceStateAtom, value); void set(persistPreferencesAtom); },
 );
 
-/**
- * 按决策种类缩放停顿。
- *
- * 不能一律 800ms：组队投票和任务票是并发阶段，orchestrator 拿到一批结果后
- * 会**逐个** await onDecision（见 orchestrator.ts 主循环）。10 人局逐个停 800ms
- * 就是 8 秒空白，而那一屏本来就该唰地一下全亮。
- * 有话说的决策才值得等，投票只需要一点点错落感。
- */
+/** 投票批次会逐条执行 onDecision。缩短单票停顿，避免延迟随人数线性累积。 */
 const PACE_WEIGHT: Record<AiDecisionKind, number> = {
   TEAM_PROPOSAL: 1,
   SPEECH: 1,
@@ -662,13 +516,7 @@ const PACE_WEIGHT: Record<AiDecisionKind, number> = {
   MISSION_CARD: 0.15,
 };
 
-/**
- * 这一手还该停多久。
- *
- * 【要减掉模型真正花掉的时间】那段停顿的用意是"AI 在想"的观感；模型已经真想了
- * 15 秒，再停 800ms 就是纯粹的浪费。mock 模式下 latencyMs 近似为 0，停顿照旧，
- * 所以观感和以前完全一样——变的只有真实模型那条路。
- */
+/** 从预设停顿扣除模型请求耗时，避免在慢请求后再次等待。 */
 function paceOf(base: number, kind: AiDecisionKind, latencyMs: number): number {
   return Math.max(0, Math.round(base * PACE_WEIGHT[kind]) - latencyMs);
 }
@@ -704,17 +552,7 @@ function sleep(ms: number, signal: AbortSignal): Promise<void> {
   });
 }
 
-/**
- * 暂停时挂住，恢复或中止时放行。
- *
- * 【为什么挂在 onDecision 里而不是主循环里】节奏本来就落在那一处
- * （orchestrator 会 await 这个 hook，有测试钉着），暂停跟着走同一条路，
- * 引擎与 orchestrator 一行都不用改。粒度是"一手决策"：
- * MISSION_RESULT 这类纯系统步是瞬时的，在那里设闸点看不出区别。
- *
- * 【中止时 resolve 而非 reject】同 sleep：循环的终止由 runGame 自己的
- * signal.throwIfAborted 负责，这里跟着抛只会多出一条没人接的拒绝。
- */
+/** 在 onDecision 挂起当前决策。中止时解除等待，由 runGame 统一抛出中止异常。 */
 function waitWhileGated(get: GateGetter, set: GateSetter, signal: AbortSignal): Promise<void> {
   if (!get(pauseStateAtom) || signal.aborted) return Promise.resolve();
 
@@ -733,14 +571,7 @@ function waitWhileGated(get: GateGetter, set: GateSetter, signal: AbortSignal): 
 type GateGetter = (atom: typeof pauseStateAtom) => boolean;
 type GateSetter = (atom: typeof gateAtom, value: (() => void) | null) => void;
 
-/**
- * 给 client 包一层，把"谁在等模型"写进 thinkingAtom。
- *
- * 包在 store 这一层而不是改 AiClient 接口：那个接口是 mock 与真实实现的共同契约，
- * 不该为一个界面指示器变形。mock 也照包——它快到看不见，但少一条分支就少一处会分叉的地方。
- *
- * finally 里只清自己的条目：投票和任务票是并发请求，不能让先结束的人把其他人也抹掉。
- */
+/** 为每个模型调用记录等待状态。并发批次中，每个请求只清理自己的条目。 */
 let thinkingSeq = 0;
 
 function withThinking(client: AiClient, set: ThinkingSetter): AiClient {
@@ -772,13 +603,7 @@ type ThinkingSetter = (
     | ((prev: readonly Thinking[]) => readonly Thinking[]),
 ) => void;
 
-/**
- * 把一个异常归到某一支来源上。
- *
- * 【EngineError 的原文只进 console】它是拿引擎内部状态拼出来的诊断
- * （"视角里没有自己的座位 99"），翻译它既没意义也没人读得懂。玩家看到的是
- * 按 code 写的一句人话，而排查问题的人在控制台里拿得到全部上下文。
- */
+/** 引擎错误原文用于日志，界面按错误码本地化。 */
 function sourceOfError(error: unknown): ErrorSource {
   if (error instanceof EngineError) {
     console.error("[store] 引擎异常：", error.code, error.message, error.context);
@@ -793,14 +618,8 @@ function sourceOfError(error: unknown): ErrorSource {
 }
 
 /**
- * 提交前的轻量校验。返回 null 表示放行，否则返回给玩家看的原因。
- *
- * 【这不是重复引擎规则，是防止一次误点打死整局】reduce 里的 assertLegal
- * 抛 EngineError 会让 runGame 整个 reject——玩家多勾了一个人，一局就报废了。
- * 在这里拦下来只是拒绝提交，循环仍挂在同一步等下一次点击。
- *
- * 能穷举的动作（投票、任务票、刺杀）直接跟 legalActions 比对；
- * 模板动作（组队、发言）只能校验载荷形状，因为 legalActions 里那份是占位模板。
+ * 在提交给 reducer 前拦住无效操作，让循环保留在当前回合。
+ * 可穷举动作与 legalActions 比对，组队和发言按模板校验载荷。
  */
 function validateHumanAction(turn: HumanTurn, action: GameAction): ActionProblem | null {
   const { view, legalActions } = turn;
@@ -866,12 +685,7 @@ function validateHumanAction(turn: HumanTurn, action: GameAction): ActionProblem
 // 人类动作提交
 // ---------------------------------------------------------------------------
 
-/**
- * 把玩家的选择交给挂起中的驱动循环。
- *
- * 静默返回（而不是报错）有两种情形：没轮到你、以及同一步被点了第二次——
- * 后者是真会发生的，promise 已经 resolve，再放行一次就多推进了一步。
- */
+/** 无待处理回合时忽略重复或过期提交。 */
 export const submitActionAtom = atom(null, (get, set, action: GameAction) => {
   const pending = get(pendingTurnAtom);
   if (!pending) return;

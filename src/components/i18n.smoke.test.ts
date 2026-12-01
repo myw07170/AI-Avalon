@@ -38,15 +38,15 @@ import {
   type Role,
   type SpectatorView,
 } from "@/lib/game";
-import { describeTurn, type AssassinationForm } from "./action-panel-model";
-import { describeStrike, strikeLabel } from "./assassination-model";
-import { describeGameOver, type ReplayEntry } from "./game-over-model";
-import { describeTrack } from "./mission-track-model";
-import { describeRole } from "./role-card-model";
-import { describeTable } from "./seat-table-model";
-import { describeFeed, describeTimeline } from "./speech-feed-model";
-import { describeVoteMatrix, describeVotes } from "./vote-model";
-import { describeCast, describeMinds } from "./spectator-model";
+import { describeTurn, type AssassinationForm } from "@/components/actions/action-panel-model";
+import { describeStrike, strikeLabel } from "@/components/actions/assassination-model";
+import { describeGameOver, type ReplayEntry } from "@/components/review/game-over-model";
+import { describeTrack } from "@/components/table/mission-track-model";
+import { describeRole } from "@/components/table/role-card-model";
+import { describeTable } from "@/components/table/seat-table-model";
+import { describeFeed, describeTimeline } from "@/components/timeline/speech-feed-model";
+import { describeVoteMatrix, describeVotes } from "@/components/timeline/vote-model";
+import { describeCast, describeMinds } from "@/components/spectator/spectator-model";
 
 const CJK = /[　-〿一-鿿＀-￯]/;
 

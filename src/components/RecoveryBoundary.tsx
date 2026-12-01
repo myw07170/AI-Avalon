@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useAtomValue, useSetAtom } from "jotai";
-import { useOptionalAuthSession } from "./AuthGate";
+import { useOptionalAuthSession } from "@/components/account/AuthGate";
 import { useMessages } from "@/i18n/useMessages";
 import { toDisplaySeatNumber } from "@/lib/seat-number";
 import { useLocale } from "@/i18n/useMessages";

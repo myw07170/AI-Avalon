@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { parseActiveGameSnapshot, summarizeActiveGame, type ActiveGameEnvelope } from "@/lib/active-game";
+import { parseActiveGameSnapshot, summarizeActiveGame, type ActiveGameEnvelope } from "@/lib/active-game/snapshot";
 import { createSavedReviewSnapshot } from "@/lib/reviews";
 import { toPlayerView, toSpectatorView } from "@/lib/game";
 import { createSupabaseAdminClient } from "./route";

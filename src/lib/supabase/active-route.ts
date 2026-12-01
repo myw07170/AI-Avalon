@@ -1,7 +1,7 @@
 import { ZodError } from "zod";
 import { AuthError, requireAuthenticatedUser } from "./auth";
 import { ActiveGameError } from "./active-games";
-import { InvalidActiveGameSnapshot } from "@/lib/active-game";
+import { InvalidActiveGameSnapshot } from "@/lib/active-game/snapshot";
 
 export async function activeRoute(request: Request, action: (userId: string) => Promise<unknown>): Promise<Response> {
   let headers: Headers | undefined;

@@ -1,19 +1,4 @@
-/**
- * 英文 prompt 语料。
- *
- * 【这不是翻译，是把同一组实验结论用英文再表达一次】`prompt-copy.zh.ts` 里
- * 每一段注释都记着某句话是哪一局跑出来的：禁自曝、禁场外话术、
- * 好人不能打失败票钉三遍、刺杀前把已知坏人排除掉。
- * 那些**约束**必须一条不少地过来；**措辞**则要按英文模型的习惯重写：
- *
- * - 中文那份用「」和【】做强调与回指，英文里换成引号和 markdown 标题。
- * - 中文那份禁的场外话术反例是"里程碑 / 分工 / 时间线"，英文模型退回的语域不同，
- *   反例词换成 "action item / stakeholder / alignment / synergy / circle back"。
- * - 「作为梅林……」的对应物是 "As Merlin, I …" / "Speaking as the Assassin, …"。
- *
- * 【docs/todos.md §6.3 定的验收门槛】新语言的 **fallback 率与自曝率各验一遍**。
- * 这份语料在真实 provider 上跑过之前，不能算完成——见 README 与 todos 的阶段 6。
- */
+/** 英文提示词根据语言习惯调整发言约束和示例。验证时分别检查各语言的兜底率与自曝率。 */
 import { plural } from "@/i18n/plural";
 import { toDisplaySeatNumber } from "@/lib/seat-number";
 import type { AiDecisionKind, Phase, PlayerId, Role } from "../game/types";

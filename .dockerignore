@@ -1,9 +1,15 @@
 .git
 .next
 node_modules
+.pnpm-store
+.vercel
+.tmp
 out
 build
 coverage
+test-results
+playwright-report
+supabase/.temp
 transcripts
 
 .env*

@@ -1,16 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ROLE_META, ROLE_TEAM, createPending, type Role } from "./types";
 
-/**
- * 阶段 0 的冒烟测试。
- *
- * 不是占位用的假测试：ROLE_TEAM 与 ROLE_META 是两张手写的表，
- * 加角色时漏改一张不会有任何编译错误，但会让 prompt 里的阵营和引擎判定对不上。
- * 这组断言把两张表钉在一起。
- *
- * 角色的**文案**（名字与能力描述）已经不在 ROLE_META 上了，它们分语言，
- * 由 `src/i18n/roles.test.ts` 覆盖。
- */
+/** 两张角色表须对同一角色给出相同阵营，避免提示词与引擎判定分叉。 */
 
 const ALL_ROLES: Role[] = [
   "MERLIN",

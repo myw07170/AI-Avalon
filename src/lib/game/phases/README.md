@@ -1,6 +1,6 @@
 # phases/
 
-`reduce` 按 `state.phase` 分派到这里的各个分支，一个阶段一个文件（阶段 3 建立）：
+`reduce` 按 `state.phase` 分派到对应的阶段文件。
 
 | 文件 | 负责阶段 |
 | --- | --- |

@@ -1,6 +1,6 @@
 import { createStore } from "jotai";
 import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
-import { MemoryStorage } from "@/lib/active-game.test-helpers";
+import { MemoryStorage } from "@/lib/active-game/test-helpers";
 import { createConfig } from "@/lib/game";
 import { localeAtom } from "@/i18n/locale-atom";
 import {
