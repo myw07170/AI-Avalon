@@ -27,6 +27,7 @@ import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
 import { aiModeAtom, type AiMode } from "@/store/game";
 import { useAuthSession } from "./AuthGate";
+import { CreditPurchase } from "./CreditPurchase";
 import { PersonaLibrary } from "@/components/setup/PersonaLibrary";
 import { UserLlmSettingsDialog } from "./UserLlmSettingsDialog";
 import { MetalIcon } from "@/components/HeraldicIcon";
@@ -55,7 +56,6 @@ export function AccountSidebar({
 }: AccountSidebarProps) {
   const msg = useMessages();
   const locale = useLocale();
-  const { email, credits, creditsLoading, creditsError } = useAuthSession();
   const [reviews, setReviews] = useState<ReviewSummary[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -132,15 +132,7 @@ export function AccountSidebar({
     }
   }, [deleteTarget, msg.history.deleteFailed]);
 
-  const accountDialog = (
-    <AccountDialog
-      collapsed={collapsed}
-      email={email}
-      credits={credits}
-      creditsLoading={creditsLoading}
-      creditsError={creditsError}
-    />
-  );
+  const accountDialog = <AccountDialog collapsed={collapsed} />;
 
   if (collapsed) {
     return (
@@ -761,26 +753,16 @@ function DeleteReviewDialog({
   );
 }
 
-function AccountDialog({
-  collapsed = false,
-  email,
-  credits,
-  creditsLoading,
-  creditsError,
-}: {
-  collapsed?: boolean;
-  email: string;
-  credits: ReturnType<typeof useAuthSession>["credits"];
-  creditsLoading: boolean;
-  creditsError: string | null;
-}) {
+function AccountDialog({ collapsed = false }: { collapsed?: boolean }) {
+  const { email, credits, creditsLoading, creditsError, refreshCredits } = useAuthSession();
   const msg = useMessages();
   const [busy, setBusy] = useState<"password" | "signOut" | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
+  const paidUnavailable = credits?.watcha?.status === "unavailable";
   const creditLine = credits
-    ? msg.auth.creditsTotal(credits.gamesRemaining)
+    ? paidUnavailable ? msg.auth.localCredits(credits.gamesRemaining) : msg.auth.creditsTotal(credits.gamesRemaining)
     : creditsLoading
       ? msg.auth.creditsLoading
       : creditsError ?? msg.auth.creditsUnavailable;
@@ -865,14 +847,13 @@ function AccountDialog({
           <p className="mt-1 break-all text-vellum">{email}</p>
 
           <div className="mt-4 rounded-lg border border-ink-line bg-ink px-3 py-2">
-            {creditsLoading ? (
-              <p className="text-xs text-muted">{msg.auth.creditsLoading}</p>
-            ) : credits ? (
-              <p className="tabular text-vellum">
-                {msg.auth.creditsTotal(credits.gamesRemaining)}
-              </p>
-            ) : (
-              <p className="text-xs text-muted">{creditsError ?? msg.auth.creditsUnavailable}</p>
+            <p aria-live="polite" className={credits ? "tabular text-vellum" : "text-xs text-muted"}>{creditLine}</p>
+            {paidUnavailable && <p className="mt-1 text-xs text-muted">{msg.auth.paidCreditsUnavailable}</p>}
+            {credits?.watcha && (
+              <div className="mt-2 flex flex-wrap gap-2">
+                <CreditPurchase />
+                <button type="button" className="ui-button" disabled={creditsLoading} onClick={() => void refreshCredits()}>{msg.auth.refreshCredits}</button>
+              </div>
             )}
           </div>
 

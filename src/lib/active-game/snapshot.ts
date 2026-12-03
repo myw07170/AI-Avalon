@@ -109,6 +109,7 @@ export interface ActiveGameSummary {
   gameId: string; savedAt: string; playerCount: number; humanSeat: number | null;
   phase: GameState["phase"]; missionIndex: number; aiMode: "mock" | "remote";
   needsApiKey: boolean; occupied: boolean; compatible: boolean;
+  chargePending?: true;
 }
 export function summarizeActiveGame(snapshot: ActiveGameSnapshot, occupied = false): ActiveGameSummary {
   return { gameId: snapshot.gameId, savedAt: snapshot.savedAt, playerCount: snapshot.checkpoint.state.players.length, humanSeat: snapshot.humanSeat, phase: snapshot.checkpoint.state.phase, missionIndex: snapshot.checkpoint.state.missionIndex, aiMode: snapshot.aiMode, needsApiKey: snapshot.model !== null, occupied, compatible: true };

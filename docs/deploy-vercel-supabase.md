@@ -47,6 +47,18 @@ Keep `NEXT_PUBLIC_REQUIRE_AUTH=true` on public deployments. The authenticated en
 
 ## Existing database upgrades
 
+### Watcha Pay sandbox
+
+Apply the `watcha_paid_game_starts` migration before enabling purchase. Configure a sandbox quantity product with a five-game option using `count` as the unit. Set `WATCHA_PAY_API_KEY` and `WATCHA_PAY_ENTITLEMENT_ID` as server environment variables from that same application and sandbox environment. Leave both unset on deployments using site credits alone. [Watcha Pay console](https://pay.watcha.cn/console/account) · [Integration guide](https://pay.watcha.cn/agent.md)
+
+Use a test account in an isolated Supabase project with `NEXT_PUBLIC_REQUIRE_AUTH=true` and `NEXT_PUBLIC_AI_MODE=remote`. `LLM_PROVIDER=mock` exercises the platform session and quota flow with simulated model responses. Record the paid balance before purchase, complete the simulated purchase from the account dialog, refresh credits, and open a platform model game once the site credits are exhausted. Recover the game and verify that the paid balance was decremented only once. Keep the configured entitlement available while any paid start is pending so that the original deduction can be resolved.
+
+### Watcha Pay production
+
+After sandbox verification, confirm the live product is active with the intended price and game count. Apply outstanding Supabase migrations before merging to the Vercel production branch. Set `WATCHA_PAY_API_KEY` and `WATCHA_PAY_ENTITLEMENT_ID` for the same live application in Vercel Production. The deployment picks up those values on its next build. To pause new purchases, suspend the product in Watcha Pay and keep its server configuration available for existing balances and pending charges. [Watcha Pay integration guide](https://pay.watcha.cn/agent.md) · [Vercel environment settings](https://vercel.com/docs/environment-variables/managing-environment-variables)
+
+### Game recovery and credits
+
 For game recovery, apply `20261003225020_active_game_recovery.sql` before deploying
 the application. It adds the account's single active-save slot and backend-only
 transaction RPC. No additional environment variables are needed. Do not expose

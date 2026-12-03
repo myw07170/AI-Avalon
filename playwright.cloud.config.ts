@@ -10,6 +10,7 @@ export default defineConfig({
       NEXT_PUBLIC_REQUIRE_AUTH: "true", NEXT_PUBLIC_AI_MODE: "remote", LLM_PROVIDER: "mock",
       NEXT_PUBLIC_SUPABASE_URL: "http://127.0.0.1:54329", NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "test-publishable-key",
       SUPABASE_SECRET_KEY: "test-secret-key",
+      WATCHA_PAY_API_KEY: "", WATCHA_PAY_ENTITLEMENT_ID: "",
     },
   },
 });
