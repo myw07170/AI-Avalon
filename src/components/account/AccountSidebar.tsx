@@ -2,7 +2,6 @@
 
 import {
   useCallback,
-  useEffect,
   useState,
   type Dispatch,
   type SetStateAction,
@@ -20,7 +19,7 @@ import {
   UserCircle,
 } from "lucide-react";
 import { useLocale, useMessages } from "@/i18n/useMessages";
-import { GAME_REVIEWS_CHANGED_EVENT } from "@/lib/credits/events";
+import { useReviewHistory } from "./ReviewHistory";
 import { ROLE_ORDER, type Role } from "@/lib/game";
 import type { ReviewSummary } from "@/lib/reviews";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
@@ -56,57 +55,10 @@ export function AccountSidebar({
 }: AccountSidebarProps) {
   const msg = useMessages();
   const locale = useLocale();
-  const [reviews, setReviews] = useState<ReviewSummary[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const { reviews, loading, failed, removeReview } = useReviewHistory();
   const [deleteTarget, setDeleteTarget] = useState<ReviewSummary | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [deleteError, setDeleteError] = useState<string | null>(null);
-
-  const refreshReviews = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const response = await fetch("/api/game-sessions", { cache: "no-store" });
-      const body: unknown = await response.json().catch(() => null);
-      if (!response.ok) {
-        const detail =
-          typeof body === "object" &&
-          body !== null &&
-          "error" in body &&
-          typeof body.error === "string"
-            ? body.error
-            : msg.history.unavailable;
-        throw new Error(detail);
-      }
-      if (
-        typeof body === "object" &&
-        body !== null &&
-        "reviews" in body &&
-        Array.isArray(body.reviews)
-      ) {
-        setReviews(body.reviews as ReviewSummary[]);
-        return;
-      }
-      throw new Error(msg.history.unavailable);
-    } catch (reviewError) {
-      setReviews([]);
-      console.warn("[AccountSidebar] 历史复盘读取失败：", reviewError);
-      setError(msg.history.unavailable);
-    } finally {
-      setLoading(false);
-    }
-  }, [msg.history.unavailable]);
-
-  useEffect(() => {
-    const timer = window.setTimeout(() => void refreshReviews(), 0);
-    const onChanged = () => void refreshReviews();
-    window.addEventListener(GAME_REVIEWS_CHANGED_EVENT, onChanged);
-    return () => {
-      window.clearTimeout(timer);
-      window.removeEventListener(GAME_REVIEWS_CHANGED_EVENT, onChanged);
-    };
-  }, [refreshReviews]);
 
   const deleteReview = useCallback(async () => {
     if (!deleteTarget) return;
@@ -121,8 +73,7 @@ export function AccountSidebar({
         console.warn("[AccountSidebar] 删除复盘失败：", body);
         throw new Error(msg.history.deleteFailed);
       }
-      setReviews((current) => current.filter((review) => review.id !== deleteTarget.id));
-      window.dispatchEvent(new Event(GAME_REVIEWS_CHANGED_EVENT));
+      removeReview(deleteTarget.id);
       setDeleteTarget(null);
     } catch (reviewError) {
       console.warn("[AccountSidebar] 删除复盘失败：", reviewError);
@@ -130,7 +81,7 @@ export function AccountSidebar({
     } finally {
       setDeletingId(null);
     }
-  }, [deleteTarget, msg.history.deleteFailed]);
+  }, [deleteTarget, msg.history.deleteFailed, removeReview]);
 
   const accountDialog = <AccountDialog collapsed={collapsed} />;
 
@@ -230,9 +181,9 @@ export function AccountSidebar({
               <LoaderCircle className="size-3.5 animate-spin" aria-hidden />
               {msg.history.loading}
             </p>
-          ) : error ? (
+          ) : failed ? (
             <p role="alert" className="text-xs leading-relaxed text-mordred">
-              {error}
+              {msg.history.unavailable}
             </p>
           ) : reviews.length === 0 ? (
             <p className="text-xs leading-relaxed text-muted">{msg.history.empty}</p>

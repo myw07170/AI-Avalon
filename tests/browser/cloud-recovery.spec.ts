@@ -4,6 +4,8 @@ import { createServer, type Server } from "node:http";
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 
+test.use({ locale: "zh-CN" });
+
 // Isolated Auth/PostgREST test double backed by real Postgres. The browser and
 // Next.js routes are unmodified; no real account, provider or deployment is used.
 let db: PGlite;
@@ -148,6 +150,45 @@ test("two browsers recover the same platform session, take over, and keep the or
     const sessions = await db.query<{ count: number }>("select count(*)::int as count from public.game_sessions where user_id=$1", [userId]);
     expect(sessions.rows[0]!.count).toBe(1);
   } finally { await firstContext.close(); await secondContext.close(); }
+});
+
+test("desktop history and the mobile drawer share requests and deletions", async ({ page }) => {
+  const review = {
+    id: "d6d8a139-bae0-4920-b82f-ebf0157e85d2", endedAt: "2026-02-01T12:00:00Z",
+    playerCount: 5, humanSeat: null, winner: "GOOD", winReason: "ASSASSIN_MISSED",
+    goodScore: 3, evilScore: 1, aiCallsUsed: 25,
+  };
+  let reads = 0;
+  let deleted = false;
+  await page.route("**/api/active-game", route => route.fulfill({ json: { summary: null } }));
+  await page.route("**/api/game-sessions", route => {
+    reads++;
+    return route.fulfill({ json: { reviews: deleted ? [] : [review] } });
+  });
+  await page.route(`**/api/game-sessions/${review.id}/review`, route => {
+    expect(route.request().method()).toBe("DELETE");
+    deleted = true;
+    return route.fulfill({ json: { id: review.id } });
+  });
+  await page.setViewportSize({ width: 1280, height: 850 });
+  await signIn(page);
+  const entry = page.locator(`a[href="/reviews/${review.id}"]`);
+  await expect(entry).toBeVisible();
+  expect(reads).toBe(1);
+  await page.setViewportSize({ width: 390, height: 850 });
+  await page.getByRole("button", { name: "打开菜单" }).click();
+  const drawer = page.getByRole("dialog");
+  await expect(drawer.locator(`a[href="/reviews/${review.id}"]`)).toBeVisible();
+  expect(reads).toBe(1);
+  await drawer.getByRole("button", { name: /^删除复盘/ }).click();
+  await page.getByRole("dialog", { name: "删除这条复盘？" }).getByRole("button", { name: "删除", exact: true }).click();
+  await expect(drawer.getByText("remote 对局结束后会自动保存到这里。")).toBeVisible();
+  expect(reads).toBe(2);
+  await page.setViewportSize({ width: 1280, height: 850 });
+  await expect(drawer).toHaveCount(0);
+  await expect(page.getByText("remote 对局结束后会自动保存到这里。")).toBeVisible();
+  await expect(entry).toHaveCount(0);
+  expect(reads).toBe(2);
 });
 
 test("offers checkout from account credits and a rejected start, then refreshes on return", async ({ browser }) => {

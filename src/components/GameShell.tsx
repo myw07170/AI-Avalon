@@ -24,7 +24,8 @@ import { SpectatorTable } from "@/components/spectator/SpectatorTable";
 import { TeamDraftProvider } from "@/components/actions/TeamDraftContext";
 import { AssassinationDraftProvider } from "@/components/actions/AssassinationDraftContext";
 import { VoteMatrix } from "@/components/timeline/VoteMatrix";
-import { AuthGate } from "@/components/account/AuthGate";
+import { AuthGate, useOptionalAuthSession } from "@/components/account/AuthGate";
+import { ReviewHistoryProvider } from "@/components/account/ReviewHistory";
 import { RecoveryBoundary } from "./RecoveryBoundary";
 import { AccountSidebar, LocalAccountSidebar } from "@/components/account/AccountSidebar";
 import { defaultDraft, type SetupDraft } from "@/components/setup/setup-model";
@@ -35,6 +36,7 @@ export function GameShell() {
 }
 
 function Screen() {
+  const session = useOptionalAuthSession();
   const status = useAtomValue(runStatusAtom);
   const spectating = useAtomValue(isSpectatingAtom);
   const reset = useSetAtom(restartGameAtom);
@@ -100,7 +102,7 @@ function Screen() {
     case "finished": content = <GameOverPanel />; break;
   }
 
-  return <Dialog.Root open={menuOpen && lobby} onOpenChange={setMenuOpen}>
+  const shell = <Dialog.Root open={menuOpen && lobby} onOpenChange={setMenuOpen}>
     <AppHeader leading={lobby && <Dialog.Trigger asChild><button type="button" className="ui-button px-2.5 lg:hidden" aria-label={msg.ui.menu}><Menu className="size-5" aria-hidden /></button></Dialog.Trigger>}
       actions={playing && <>
         <button type="button" onClick={() => toggleVoice()} className="ui-button" aria-label={msg.voice.toggle} aria-pressed={voiceEnabled} title={msg.voice.toggle}>
@@ -123,6 +125,7 @@ function Screen() {
       </Dialog.Content>
     </Dialog.Portal>}
   </Dialog.Root>;
+  return lobby && session ? <ReviewHistoryProvider key={session.user.id}>{shell}</ReviewHistoryProvider> : shell;
 }
 
 /** 圆桌和回合操作区共享组队与刺杀草稿。 */
