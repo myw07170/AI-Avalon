@@ -10,7 +10,7 @@ let db: PGlite;
 let server: Server;
 const userId = "e7c4a23f-07f6-4f5c-a187-2c3321fc7f62";
 const testUser = { id: userId, aud: "authenticated", role: "authenticated", email: "recovery@example.test", email_confirmed_at: new Date().toISOString(), app_metadata: { provider: "email", providers: ["email"] }, user_metadata: {}, identities: [], created_at: new Date().toISOString() };
-const token = () => `${Buffer.from(JSON.stringify({ alg: "HS256", typ: "JWT" })).toString("base64url")}.${Buffer.from(JSON.stringify({ sub: userId, aud: "authenticated", role: "authenticated", email: testUser.email, exp: Math.floor(Date.now() / 1000) + 3600, iat: Math.floor(Date.now() / 1000) })).toString("base64url")}.dGVzdA`;
+const token = (expiresIn = 3600) => `${Buffer.from(JSON.stringify({ alg: "HS256", typ: "JWT" })).toString("base64url")}.${Buffer.from(JSON.stringify({ sub: userId, aud: "authenticated", role: "authenticated", email: testUser.email, exp: Math.floor(Date.now() / 1000) + expiresIn, iat: Math.floor(Date.now() / 1000) })).toString("base64url")}.dGVzdA`;
 
 test.beforeAll(async () => {
   db = await PGlite.create();
@@ -69,6 +69,29 @@ async function signIn(page: Page) {
   await page.locator('form button[type="submit"]').click();
   await expect(page.getByRole("button", { name: "入座", exact: true })).toBeVisible();
 }
+
+test("a page refreshes an expiring auth cookie before the next API request", async ({ context }) => {
+  const session = {
+    access_token: token(10), refresh_token: "test-refresh-token", token_type: "bearer",
+    expires_at: Math.floor(Date.now() / 1000) + 10, expires_in: 10, user: testUser,
+  };
+  const name = "sb-127-auth-token";
+  const value = `base64-${Buffer.from(JSON.stringify(session)).toString("base64url")}`;
+  await context.addCookies([{ name, value, url: "http://127.0.0.1:3107" }]);
+  const artwork = await context.request.get("/art/round-table.png");
+  expect(artwork.status()).toBe(200);
+  expect(artwork.headers()["set-cookie"]).toBeUndefined();
+  // Direct HTTP requests isolate the Proxy from client-side session refresh.
+  const page = await context.request.get("/");
+  expect(page.status()).toBe(200);
+  expect(page.headers()["set-cookie"]).toContain(name);
+  const updated = (await context.cookies()).find(cookie => cookie.name === name);
+  expect(updated?.value).toBeTruthy();
+  expect(updated?.value).not.toBe(value);
+  const credits = await context.request.get("/api/credits");
+  expect(credits.status()).toBe(200);
+  expect(credits.headers()["set-cookie"]).toBeUndefined();
+});
 
 async function expectAccountCredits(page: Page, remaining: number) {
   const response = await page.request.get("/api/credits");
