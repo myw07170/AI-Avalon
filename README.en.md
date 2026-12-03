@@ -20,7 +20,7 @@ pnpm dev
 
 Open [localhost:3000](http://localhost:3000) with the default `mock` mode. Choose a seat, select **Take the seat**, and reveal your role to begin. To watch an all-AI game, select **Stand up and watch**, then **Start watching**.
 
-Mock mode runs local simulated players with no account, database, or model key required. The game offers English and Chinese, light and dark themes, autosave, refresh recovery, and save-and-exit. After a game, review the votes, roles, and mission cards. [Saves and recovery](./docs/game-recovery.md)
+Mock mode runs local simulated players with no account, database, or model key required. The game uses a fixed midnight-blue palette and supports English and Chinese. Games autosave and can be resumed after a refresh or a save-and-exit. After a game, review the votes, roles, and mission cards. [Saves and recovery](./docs/game-recovery.md)
 
 ## Rules and hidden information
 
