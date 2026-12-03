@@ -27,7 +27,9 @@ import {
   toGameAction,
   type DecisionRecord,
   type HumanTurn,
+  type RunCheckpoint,
 } from "./orchestrator";
+import { buildPrompt } from "./prompt";
 
 // ---------------------------------------------------------------------------
 // 夹具
@@ -203,11 +205,103 @@ describe("并发与串行", () => {
   });
 });
 
+describe("公开台词提交", () => {
+  it.each([
+    { locale: "zh", statement: "这队选上轮配合顺的人。", speech: "我先支持。上轮没有失败票。", extra: "省略的说明".repeat(80) },
+    { locale: "en", statement: "I picked the seats that worked together.", speech: "I support this team. The last mission passed.", extra: "Omitted details ".repeat(30) },
+  ] as const)("用同一份 $locale 台词更新记录、公开历史和模型上下文", async ({ locale, statement, speech, extra }) => {
+    const rng = createRng(31415);
+    const { client: mock, seen } = spyClient(rng);
+    const committed: DecisionRecord[] = [];
+    const client: AiClient = {
+      async decide(req) {
+        const result = await mock.decide(req);
+        const { payload } = result;
+        if ("statement" in payload) return { ...result, payload: { ...payload, statement: statement + " " + extra } };
+        if ("content" in payload) return { ...result, payload: { ...payload, content: speech + " " + extra } };
+        return result;
+      },
+    };
+
+    const final = await runGame({
+      state: newGame(5, 31415), client, rng, locale,
+      hooks: { onCheckpoint: (_, record) => { if (record) committed.push(record); } },
+    });
+
+    expect(final.phase).toBe("GAME_OVER");
+    expect(final.speeches[0]).toMatchObject({ phase: "TEAM_BUILDING", content: statement });
+    expect(final.speeches[1]).toMatchObject({ phase: "PROPOSAL_DISCUSSION", content: speech });
+    expect(committed.find(({ kind }) => kind === "TEAM_PROPOSAL")).toMatchObject({
+      action: { statement },
+      result: { payload: { statement: statement + " " + extra }, fallback: false },
+      rescued: false,
+    });
+    expect(committed.find(({ kind }) => kind === "SPEECH")).toMatchObject({
+      action: { content: speech },
+      result: { payload: { content: speech + " " + extra }, fallback: false },
+      rescued: false,
+    });
+    const next = seen.filter(({ kind }) => kind === "SPEECH")[1]!;
+    expect(next.view.speeches).toEqual(final.speeches.slice(0, 2));
+    const prompt = buildPrompt(next);
+    expect(prompt).toContain(statement);
+    expect(prompt).toContain(speech);
+    expect(prompt).not.toContain(extra.trim());
+  });
+
+  it("恢复时裁剪待提交的 AI 动作，并保留旧的公开发言", async () => {
+    const rng = createRng(31415);
+    const initial = newGame(5, 31415);
+    const mock = createMockAiClient(rng);
+    const cut = new Error("save and quit with a pending speech");
+    const past = "An already published statement. " + "Earlier context ".repeat(24);
+    // Fits the English discussion limit but exceeds the Chinese one.
+    const retained = "I support these seats because " + "their first mission showed steady teamwork ".repeat(3) + "under pressure.";
+    const original = retained + " There are other points to make ".repeat(16);
+    const client: AiClient = {
+      async decide(req) {
+        const result = await mock.decide(req);
+        const { payload } = result;
+        if ("statement" in payload) return { ...result, payload: { ...payload, statement: past } };
+        if ("content" in payload) return { ...result, payload: { ...payload, content: original } };
+        return result;
+      },
+    };
+    let saved: RunCheckpoint | undefined;
+    await expect(runGame({
+      state: initial, client, rng, locale: "en",
+      hooks: {
+        onCheckpoint: (checkpoint) => {
+          if (checkpoint.batch?.turns[0]?.action.type !== "SPEAK") return;
+          saved = checkpoint;
+          throw cut;
+        },
+      },
+    })).rejects.toBe(cut);
+    const checkpoint = saved!;
+    // Recreate the public history of a checkpoint saved before the limit existed.
+    checkpoint.state.speeches[0]!.content = past;
+    checkpoint.batch!.base.speeches[0]!.content = past;
+
+    const decisions: DecisionRecord[] = [];
+    const { client: resumed, seen } = spyClient(rng);
+    const final = await runGame({
+      state: initial, checkpoint, client: resumed, rng, locale: "en",
+      hooks: { onDecision: (record) => void decisions.push(record) },
+    });
+    expect(final.speeches[0]?.content).toBe(past);
+    expect(final.speeches[1]?.content).toBe(retained);
+    expect(decisions[0]?.action).toMatchObject({ type: "SPEAK", content: retained });
+    expect(seen[0]?.view.speeches.slice(0, 2).map(({ content }) => content)).toEqual([past, retained]);
+  });
+});
+
 describe("人类玩家", () => {
   it("只在轮到人类时调用回调，且回调给的动作真的被应用", async () => {
     const rng = createRng(9);
     const state = newGame(5, 9, 2);
     const turns: HumanTurn[] = [];
+    const humanSpeech = "【人类】" + "我先听听".repeat(100);
 
     const final = await runGame({
       state,
@@ -220,12 +314,12 @@ describe("人类玩家", () => {
         const last = turn.legalActions[turn.legalActions.length - 1];
         if (!last) throw new Error("没有合法动作");
         if (last.type === "SPEAK") {
-          return { ...last, content: "【人类】我先听听" };
+          return { ...last, content: humanSpeech };
         }
         // 人类当队长时也要填选人说明——模板给的是空串，
         // 而那段话会作为他在提议讨论里的发言公开出去
         if (last.type === "PROPOSE_TEAM") {
-          return { ...last, statement: "【人类】我先听听" };
+          return { ...last, statement: humanSpeech };
         }
         return last;
       },
@@ -237,7 +331,7 @@ describe("人类玩家", () => {
     for (const turn of turns) expect(turn.view.selfId).toBe(2);
     // 人类说过的话原样进了发言流（含他当队长时的选人说明）
     const humanSpeeches = final.speeches.filter((s) => s.playerId === 2);
-    for (const speech of humanSpeeches) expect(speech.content).toBe("【人类】我先听听");
+    for (const speech of humanSpeeches) expect(speech.content).toBe(humanSpeech);
     expect(humanSpeeches.length).toBeGreaterThan(0);
   });
 
@@ -294,7 +388,7 @@ describe("钩子", () => {
     });
 
     expect(order.length).toBeGreaterThan(10);
-    // 每个 decide 后面紧跟它自己的 done —— 这是阶段 5 打字机效果的前提
+    // 等待每个决策的回调，以便界面依次展示发言。
     for (const [i, entry] of order.entries()) {
       if (entry.startsWith("decide:")) {
         expect(order[i + 1]).toBe(entry.replace("decide:", "decide-done:"));

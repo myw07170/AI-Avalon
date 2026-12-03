@@ -1,35 +1,13 @@
 /**
- * 真实模型试跑。阶段 4 完成标准里那条「用真实 LLM 跑 1 局 5 人全 AI 局，
- * 人工读一遍全部发言，确认没有"AI 推理得特别准"的迹象」。
- *
- * 【要显式开一个开关才会跑】日常 pnpm test 与 CI 完全不受影响。
- *
- * 只按"配没配 key"来判断是不够的：一旦 .env.local 填好，往后每次 pnpm test
- * 都会真跑一局——两分钟加真金白银，而你根本没想跑（踩过）。所以另设一个开关，
- * 把"我配了 key"和"我现在就要烧一局"分开。在 .env.local（已被 gitignore）里：
- *
- *   LLM_PROVIDER=openai
- *   LLM_API_KEY=sk-...
- *   LLM_MODEL=gpt-5-nano
- *   LLM_EXTRA_BODY={"reasoning_effort":"minimal"}   # 推理模型不加会慢十倍
- *   LLM_REAL_GAME=1                                 # ← 这一行才是开关
- *   LLM_REAL_GAME_LOCALE=en                         # 可选，缺省 zh
- *
- * 然后 pnpm vitest run src/lib/ai/real-game.test.ts
- *
- * 【英文语料的验收门槛在这里过】docs/todos.md §6.3 定的是"新语言的 fallback 率
- * 与自曝率各验一遍"。把 LLM_REAL_GAME_LOCALE 设成 en 各跑一局，比对两份记录末尾
- * 的 fallback 率（应 < 5%）与自曝统计（blatant 应≈0）。
- * **英文语料在这一步跑过之前不算完成**——直译不保证复现中文那边的每一条实验结论。
- *
- * 【全 AI 局不需要 UI，也不需要起 Next 服务器】直接用 createAiClient 调 provider——
- * /api/ai 那层存在的意义是别让 key 进浏览器，而这里本来就跑在 Node 里。
+ * 使用真实模型跑完整对局。通过 LLM_REAL_GAME=1 显式启用，配置方法见 CONTRIBUTING.md。
+ * 用 LLM_REAL_GAME_LOCALE 选择语言，分别查看记录中的兜底率（目标低于 5%）和明确自曝。
  */
 import { mkdirSync, writeFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { createConfig } from "../game/config";
 import { createRng } from "../game/rng";
 import { createGame } from "../game/setup";
+import type { GameAction } from "../game/types";
 import { createAiClient, readMaxRetries, readProviderConfig } from "./client";
 import { runGame, type DecisionRecord } from "./orchestrator";
 import { renderTranscript } from "./transcript";
@@ -74,6 +52,33 @@ const TRANSCRIPT_DIR = "transcripts";
  * process.stdout.write 不经过那层拦截，任何 reporter 下都能出来（两种 reporter 都实测过）。
  */
 const say = (text: string): void => void process.stdout.write(`${text}\n`);
+
+function publicText(action: GameAction): string {
+  if (action.type === "SPEAK") return action.content;
+  if (action.type === "PROPOSE_TEAM") return action.statement;
+  return "";
+}
+
+function renderSpeechLengths(records: readonly DecisionRecord[]): string {
+  const rows = (["SPEECH", "TEAM_PROPOSAL"] as const).map((kind) => {
+    const talks = records.filter((record) => record.kind === kind);
+    const lengths = talks.map(({ action }) => Array.from(publicText(action)).length).sort((a, b) => a - b);
+    const clipped = talks.filter(({ action, result, rescued }) => {
+      if (rescued) return false;
+      const { payload } = result;
+      if (action.type === "SPEAK" && "content" in payload) return action.content !== payload.content;
+      if (action.type === "PROPOSE_TEAM" && "statement" in payload) return action.statement !== payload.statement;
+      return false;
+    }).length;
+    const fallback = talks.filter(({ result }) => result.fallback).length;
+    const middle = (lengths.length - 1) / 2;
+    const median = ((lengths[Math.floor(middle)] ?? 0) + (lengths[Math.ceil(middle)] ?? 0)) / 2;
+    const p90 = lengths[Math.ceil(lengths.length * 0.9) - 1] ?? 0;
+    return `  ${kind}  p50 ${median} 字符  p90 ${p90} 字符` +
+      `  裁剪 ${clipped}/${talks.length}  schema 兜底 ${fallback}/${talks.length}`;
+  });
+  return ["=== 公开发言长度 ===", ...rows].join("\n");
+}
 
 /**
  * 按决策种类列一张耗时表。
@@ -127,7 +132,10 @@ describe.skipIf(!configured)("真实模型试跑", () => {
       }
 
       const startedAt = Date.now();
-      const seed = Date.now() % 100000;
+      const seed = Number(process.env.LLM_REAL_GAME_SEED?.trim() || Date.now() % 100000);
+      if (!Number.isInteger(seed) || seed < 0 || seed > 0xffffffff) {
+        throw new Error("LLM_REAL_GAME_SEED 必须是 0 到 4294967295 之间的整数。");
+      }
       const rng = createRng(seed);
       const config = readProviderConfig();
       const client = createAiClient(config);
@@ -157,10 +165,7 @@ describe.skipIf(!configured)("真实模型试跑", () => {
             records.push(record);
             // 一局要跑好几分钟，不打点的话完全看不出是在跑还是卡死了。
             // 也顺便让"发言"在生成的当下就能读到，而不是等终局那一大坨
-            const speech =
-              "content" in record.result.payload
-                ? `：${String(record.result.payload.content).slice(0, 60)}`
-                : "";
+            const speech = publicText(record.action);
             const flags =
               (record.result.fallback ? " [schema 兜底]" : "") +
               (record.rescued ? " [合法性兜底]" : "") +
@@ -170,7 +175,7 @@ describe.skipIf(!configured)("真实模型试跑", () => {
             say(
               `  #${records.length} ${record.playerId} 号 ${record.kind}` +
                 ` ${((Date.now() - startedAt) / 1000).toFixed(0)}s` +
-                ` (本次 ${(record.latencyMs / 1000).toFixed(1)}s)${flags}${speech}`,
+                ` (本次 ${(record.latencyMs / 1000).toFixed(1)}s)${flags}${speech ? `：${speech}` : ""}`,
             );
           },
         },
@@ -184,6 +189,7 @@ describe.skipIf(!configured)("真实模型试跑", () => {
         locale: LOCALE,
       });
       say(`\n${report}`);
+      say(`\n${renderSpeechLengths(records)}`);
       say(`\n${renderLatency(records)}`);
 
       // 也落一份盘：几十条发言在终端里翻着读很难受，而"人工读一遍"正是这个测试的全部意义

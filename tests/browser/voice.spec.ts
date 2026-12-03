@@ -1,0 +1,149 @@
+import { expect, test, type Page } from "@playwright/test";
+import { messagesFor } from "../../src/i18n/messages";
+import { createConfig, createGame, createRng, makePlaceholderPersonas } from "../../src/lib/game";
+
+interface SpeechFixture {
+  heard: { text: string; lang: string }[];
+  paused: boolean;
+  cancellations: number;
+  finish: () => void;
+}
+
+declare global {
+  interface Window {
+    speechFixture: SpeechFixture;
+  }
+}
+
+const seed = 42;
+const config = createConfig(5, { seed });
+const { currentLeaderId } = createGame({ config, humanSeat: 0, personas: makePlaceholderPersonas(4), rng: createRng(seed) });
+
+async function fixture(page: Page, language: "zh" | "en") {
+  await page.addInitScript(({ language, seed }) => {
+    localStorage.setItem("avalon.locale", language);
+    const sample = crypto.getRandomValues.bind(crypto);
+    crypto.getRandomValues = <T extends ArrayBufferView>(values: T): T => {
+      const result = sample(values);
+      if (result instanceof Uint32Array && result.length === 1) result[0] = seed;
+      return result;
+    };
+
+    let current: SpeechSynthesisUtterance | null = null;
+    const speech: SpeechFixture = {
+      heard: [], paused: false, cancellations: 0,
+      finish: () => {
+        const completed = current;
+        current = null;
+        if (completed) completed.dispatchEvent(new Event("end"));
+      },
+    };
+    window.speechFixture = speech;
+    Object.defineProperty(window, "speechSynthesis", {
+      value: {
+        get paused() { return speech.paused; },
+        getVoices: () => [],
+        speak: (utterance: SpeechSynthesisUtterance) => {
+          current = utterance;
+          speech.heard.push({ text: utterance.text, lang: utterance.lang });
+          utterance.dispatchEvent(new Event("start"));
+        },
+        pause: () => { speech.paused = true; },
+        resume: () => { speech.paused = false; },
+        cancel: () => { speech.cancellations++; current = null; },
+      },
+    });
+  }, { language, seed });
+  await page.goto("/");
+  await page.addStyleTag({ content: "nextjs-portal { display: none !important; }" });
+  await page.getByRole("radio", { name: "5", exact: true }).click();
+}
+
+const heard = (page: Page) => page.evaluate(() => window.speechFixture.heard);
+const latestSavedSpeech = (page: Page) => page.evaluate(() => {
+  const saved = JSON.parse(localStorage.getItem("avalon:active-game:v1:local") ?? "null");
+  return saved?.snapshot.checkpoint.state.speeches.at(-1) as { seq: number; content: string } | undefined;
+});
+
+test("Chinese spectator speech gates the game and survives pause, skip, and recovery", async ({ page }) => {
+  const msg = messagesFor("zh");
+  await fixture(page, "zh");
+  const requests: unknown[] = [];
+  page.on("request", (request) => {
+    if (new URL(request.url()).pathname === "/api/tts") requests.push(request.postDataJSON());
+  });
+  await page.getByRole("button", { name: msg.setup.standUp, exact: true }).click();
+  await page.getByRole("button", { name: msg.setup.spectate, exact: true }).click();
+  await expect(page.getByRole("button", { name: msg.voice.toggle })).toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("button", { name: msg.spectator.start, exact: true }).click();
+  await page.getByRole("radio", { name: msg.spectator.pace.instant, exact: true }).click();
+
+  const feed = page.getByRole("region", { name: msg.feed.title, exact: true });
+  const skip = page.getByRole("button", { name: msg.voice.skip });
+  await expect.poll(() => heard(page)).toHaveLength(1);
+  const opening = (await latestSavedSpeech(page))!;
+  expect(opening.seq).toBe(0);
+  expect(requests[0]).toEqual({ playerId: expect.any(Number), text: opening.content });
+  expect((await heard(page))[0]?.lang).toBe("zh-CN");
+  await expect(feed.getByText(opening.content, { exact: true })).toBeVisible();
+  await expect(page.getByText(/正在发言$/, { exact: false })).toBeVisible();
+
+  await page.getByRole("button", { name: msg.spectator.pause, exact: true }).click();
+  await expect(page.getByText(msg.voice.paused, { exact: true })).toBeVisible();
+  expect(await page.evaluate(() => window.speechFixture.paused)).toBe(true);
+  await page.getByRole("button", { name: msg.spectator.resume, exact: true }).click();
+  expect(await page.evaluate(() => window.speechFixture.paused)).toBe(false);
+  expect((await latestSavedSpeech(page))?.seq).toBe(0);
+
+  await page.evaluate(() => window.speechFixture.finish());
+  await expect.poll(async () => (await latestSavedSpeech(page))?.seq).toBe(1);
+  await expect.poll(() => heard(page)).toHaveLength(2);
+  await skip.click();
+  await expect.poll(() => page.evaluate(() => window.speechFixture.cancellations)).toBe(1);
+  await expect.poll(() => heard(page)).toHaveLength(3);
+
+  await page.getByRole("button", { name: msg.recovery.saveExit, exact: true }).click();
+  await expect(page.getByRole("heading", { name: msg.recovery.title })).toBeVisible();
+  expect(await page.evaluate(() => window.speechFixture.cancellations)).toBe(2);
+  const saved = (await latestSavedSpeech(page))!;
+  await page.getByRole("button", { name: msg.recovery.resume, exact: true }).click();
+  await expect.poll(() => heard(page)).toHaveLength(4);
+  expect((await latestSavedSpeech(page))?.seq).toBe(saved.seq + 1);
+});
+
+test("English seated play reads AI only after a cloud error and remembers mute", async ({ page }) => {
+  const msg = messagesFor("en");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.route("**/api/tts", (route) => route.fulfill({ status: 502 }));
+  await fixture(page, "en");
+  if (currentLeaderId !== 0) {
+    await page.getByRole("button", { name: msg.setup.seatAria(currentLeaderId), exact: true }).click();
+  }
+  await page.getByRole("button", { name: msg.setup.submit, exact: true }).click();
+  await page.getByRole("button", { name: msg.role.flipToFront, exact: true }).click();
+  await page.getByRole("button", { name: msg.role.start, exact: true }).click();
+
+  const turn = page.locator("section[aria-live='polite']").filter({ has: page.getByRole("heading", { name: msg.turn.team.title }) });
+  await expect(turn).toBeVisible();
+  const seats = turn.locator("button[aria-pressed='false']");
+  await seats.first().click();
+  await seats.first().click();
+  const humanSpeech = "I propose these two seats.";
+  await turn.getByRole("textbox").fill(humanSpeech);
+  await turn.getByRole("button", { name: msg.turn.submitTeam, exact: true }).click();
+  await expect.poll(() => heard(page)).toHaveLength(1);
+  expect((await heard(page))[0]).toMatchObject({ lang: "en-US", text: expect.not.stringContaining(humanSpeech) });
+  expect((await latestSavedSpeech(page))?.seq).toBe(1);
+
+  const voice = page.getByRole("button", { name: msg.voice.toggle, exact: true });
+  await voice.click();
+  await expect(voice).toHaveAttribute("aria-pressed", "false");
+  await expect.poll(() => page.evaluate(() => window.speechFixture.cancellations)).toBe(1);
+  await expect.poll(async () => (await latestSavedSpeech(page))?.seq).toBeGreaterThan(1);
+  expect(await heard(page)).toHaveLength(1);
+  await page.getByRole("button", { name: msg.recovery.saveExit, exact: true }).click();
+  await expect(page.getByRole("heading", { name: msg.recovery.title })).toBeVisible();
+  await page.reload();
+  await page.getByRole("button", { name: msg.recovery.resume, exact: true }).click();
+  await expect(voice).toHaveAttribute("aria-pressed", "false");
+});

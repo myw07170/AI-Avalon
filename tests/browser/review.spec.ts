@@ -3,8 +3,8 @@ import { createConfig, createGame, createRng, makePlaceholderPersonas, toPlayerV
 import { createMockAiClient } from "../../src/lib/ai/mock";
 import { runGame, type DecisionRecord } from "../../src/lib/ai/orchestrator";
 import { createSavedReviewSnapshot } from "../../src/lib/reviews";
-import { describeGameOver } from "../../src/components/game-over-model";
-import { describeReviewRounds } from "../../src/components/review-round-model";
+import { describeGameOver } from "../../src/components/review/game-over-model";
+import { describeReviewRounds } from "../../src/components/review/review-round-model";
 import { messagesFor } from "../../src/i18n/messages";
 
 async function fixture(locale: "zh" | "en", spectator = false, noDecisions = false) {

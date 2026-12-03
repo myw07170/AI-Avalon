@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { savedGame } from "../../src/lib/active-game.test-helpers";
+import { savedGame } from "../../src/lib/active-game/test-helpers";
 import { createMockAiClient } from "../../src/lib/ai/mock";
 import { createRng } from "../../src/lib/game/rng";
 import type { AiDecisionKind, AiDecisionRequest } from "../../src/lib/game/types";
@@ -22,6 +22,7 @@ for (const humanSeat of [null, 0]) {
       const backup = { snapshot, handle: { gameId: snapshot.gameId, writerId: "fixture", epoch: 1, revision: 0 }, leaseUntil: 0 };
       await page.addInitScript(({ key, backup }) => {
         if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify(backup));
+        localStorage.setItem("avalon.aiVoice", "off");
       }, { key, backup });
       const mock = createMockAiClient(createRng(42));
       const requests: Array<AiDecisionRequest<AiDecisionKind>> = [];

@@ -54,6 +54,8 @@ export const en: Messages = {
     localUnavailable: "This browser cannot save a local backup. Check cloud sync, or allow browser storage for local games.",
     apiKeyRequired: "This game uses your own model. Re-enter its API key to continue. The key is never stored in the save.",
     apiKey: "Original model API key", noCredits: "Your account has no game credits remaining.",
+    awaitingCharge: "Credit check pending", retryStart: "Retry starting game",
+    chargePending: "The credit deduction is pending. Retry in a moment to continue starting this game.",
     players: (count: number) => `${count}-player game`, spectator: "Spectator", player: (seat: number) => `Player ${seat}`, saved: "Saved",
   },
   ui: {
@@ -137,6 +139,17 @@ export const en: Messages = {
     creditsLoading: "Loading credits...",
     creditsTotal: (n) => `${plural(n, "1 game", `${n} games`)} left`,
     creditsUnavailable: "Credits unavailable",
+    localCredits: (n) => `${plural(n, "1 site credit", `${n} site credits`)} left`,
+    paidCreditsUnavailable: "Purchased credits are temporarily unavailable. Try again shortly.",
+    buyCredits: "Buy game credits",
+    closePurchaseAria: "Close credit purchase",
+    purchaseDescription: "Choose a credit pack on Watcha Pay. Return here after checkout to see your balance.",
+    purchaseLoading: "Getting checkout link…",
+    purchaseUnavailable: "Checkout is temporarily unavailable.",
+    purchaseQr: "Watcha Pay checkout QR code",
+    openCheckout: "Open Watcha Pay checkout",
+    retryPurchase: "Get a new checkout link",
+    refreshCredits: "Refresh credits",
     errorPrefix: (message) => `Authentication failed: ${message}`,
     userLlm: {
       title: "Use your own LLM",
@@ -157,8 +170,9 @@ export const en: Messages = {
       modelPlaceholder: "e.g. deepseek-chat / gpt-5-nano",
       baseUrl: "Base URL",
       baseUrlPlaceholder: "Leave blank for the provider default",
+      qwenBaseUrlHint: "For QwenCloud, use a pay-as-you-go API key and enter the Base URL for its region.",
       temperature: "Temperature",
-      temperaturePlaceholder: "0-2, or default to omit",
+      temperatureHint: "Enter 0–2 or leave blank for the model default. For gpt-5-nano, leave it blank.",
       maxTokens: "Max tokens",
       maxTokensPlaceholder: "Leave blank for provider default",
       extraBody: "Extra body JSON",
@@ -445,6 +459,16 @@ export const en: Messages = {
     knowledgeTitle: "What you know",
   },
 
+  voice: {
+    toggle: "AI voice",
+    skip: "Skip speech",
+    loading: "Preparing audio",
+    playing: "Playing speech",
+    paused: "Speech paused",
+    unavailable: "Voice unavailable",
+    speaker: (name) => `${name} is speaking`,
+  },
+
   feed: {
     groupProposal: (round, attempt) => `Mission ${round} · proposal ${attempt}`,
 
@@ -695,8 +719,6 @@ export const en: Messages = {
     modelCallsAria: "Toggle model calls",
     modelCallsOn: "remote · call model",
     modelCallsOff: "mock · no model calls",
-    // 【issue.message 目前仍是中文】阶段 3 会把 ConfigIssue 换成 code + params，
-    // 那之后这个参数才真的是本地化过的
     balanceNote: (message) => `${message}. This is a balance suggestion, not a blocker.`,
     spectateHint:
       "Leave every seat empty and the whole table is AI — you just watch. Identities " +
@@ -734,13 +756,13 @@ export const en: Messages = {
     spectate: "Start watching",
     starting: "Starting...",
     startRemoteFailed: "Could not create a remote model game",
-    seatAriaSelf: (id) => `Your seat, Seat ${toDisplaySeatNumber(id)}`,
+    seatAriaSelf: (id) => `Seat ${toDisplaySeatNumber(id)}, selected`,
     seatAria: (id) => `Seat ${toDisplaySeatNumber(id)}`,
     goodCount: (n) => `Good ${n}`,
     evilCount: (n) => `Evil ${n}`,
-    seatHintIdle: "Tap any seat to sit down, or just start watching",
+    seatHintIdle: "Choose a seat to play, or start watching",
     seatHintSeated: (id) =>
-      `Tap to take a seat · you are Seat ${toDisplaySeatNumber(id)} · tap again to stand up`,
+      `Seat ${toDisplaySeatNumber(id)} selected · tap again to clear`,
     missionsNote: "The number is how many players go on that mission.",
     doubleFailNote: "The mission marked ✳ needs 2 fail cards to fail.",
   },

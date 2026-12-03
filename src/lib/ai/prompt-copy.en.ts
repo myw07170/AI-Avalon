@@ -1,19 +1,4 @@
-/**
- * 英文 prompt 语料。
- *
- * 【这不是翻译，是把同一组实验结论用英文再表达一次】`prompt-copy.zh.ts` 里
- * 每一段注释都记着某句话是哪一局跑出来的：禁自曝、禁场外话术、
- * 好人不能打失败票钉三遍、刺杀前把已知坏人排除掉。
- * 那些**约束**必须一条不少地过来；**措辞**则要按英文模型的习惯重写：
- *
- * - 中文那份用「」和【】做强调与回指，英文里换成引号和 markdown 标题。
- * - 中文那份禁的场外话术反例是"里程碑 / 分工 / 时间线"，英文模型退回的语域不同，
- *   反例词换成 "action item / stakeholder / alignment / synergy / circle back"。
- * - 「作为梅林……」的对应物是 "As Merlin, I …" / "Speaking as the Assassin, …"。
- *
- * 【docs/todos.md §6.3 定的验收门槛】新语言的 **fallback 率与自曝率各验一遍**。
- * 这份语料在真实 provider 上跑过之前，不能算完成——见 README 与 todos 的阶段 6。
- */
+/** 英文提示词根据语言习惯调整发言约束和示例。验证时分别检查各语言的兜底率与自曝率。 */
 import { plural } from "@/i18n/plural";
 import { toDisplaySeatNumber } from "@/lib/seat-number";
 import type { AiDecisionKind, Phase, PlayerId, Role } from "../game/types";
@@ -78,14 +63,6 @@ export const enPrompt: PromptCopy = {
     MINION:
       "You have no special power. Your value is helping your side muddy the water and pull Good's reads off course.",
   } as Record<Role, string>,
-
-  /**
-   * 【与中文那条同源：给句子数，不给字数】英文模型对 word count 的服从性同样很差，
-   * 卡 "80-150 words" 换来的是 40 或 300，而这类非致命违规会推高 fallback 率、
-   * 污染"fallback 超过 5% 说明 prompt 或 schema 有问题"这条判据。
-   */
-  speechLength:
-    "Usually 2-5 sentences; one sentence is fine if you are only registering a position or answering a direct question. You do not have to cover everyone, and you do not have to sound polished — just say what you would actually say at the table right now.",
 
   /**
    * 【八条一条不少】对应中文那份的八条，逐条同源：
@@ -249,18 +226,20 @@ export const enPrompt: PromptCopy = {
       reviewHistory: (historyRef: string) =>
         `Before you pick, go back through ${historyRef}: what each mission returned, and who was on each team. ` +
         "Who has ridden together on a team that produced fails is the only hard evidence you have.",
-      statement: (speechLength: string) =>
-        `Also give a public statement explaining the pick. ${speechLength}`,
+      statement:
+        "Give your public team explanation (statement) in 2-3 sentences. Open with why you picked this team, then explain the most important trade-off. " +
+        "On a repeat proposal for this mission, focus on what changed in the team or which new evidence shaped the pick. Keep your own voice within this length.",
       statementIsSpeech:
-        "**That statement is your speech for this proposal discussion**, and it goes public immediately. " +
-        "The discussion will not come back to you, so say everything you want to say now.",
+        "**That statement is your speech for this proposal discussion**, and it goes public immediately. The discussion starts with the next speaker.",
     },
 
     speech: {
       proposal:
         "This is the proposal discussion and it is your turn. The team is on the table and voting has not started — what you say will move other people's votes. " +
-        "**Whatever you have worked out from the mission results, you have to say it out loud** — nobody else will infer your reasoning for you.",
-      requirement: (speechLength: string) => `Length: ${speechLength}`,
+        "If a mission result supports your position, mention the most relevant detail.",
+      requirement:
+        "Speak in 1-3 sentences. Open with your position, reservation, or most important question. Give one key reason. One sentence is enough if you have nothing new to add. " +
+        "On a repeat proposal for this mission, focus on changes in the team or new evidence. Keep your own voice within this length.",
       freedom:
         "You can be candid, vague, probing, combative, herd the table, shield someone, or hold your judgement for now.",
     },

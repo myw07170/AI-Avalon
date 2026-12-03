@@ -35,13 +35,6 @@ SSR 与客户端首帧使用固定中文初值，挂载后优先恢复 `avalon.l
 （"视角里没有自己的座位 99"、"缺少环境变量 LLM_PROVIDER"），**不翻译**，
 只进 `console.error`。玩家看到的是按 code 写的一句人话。
 
-## 为什么不在 `src/components/` 下
-
-`components/leak.test.ts` 用 `readdirSync` 扫该目录下所有 `.tsx?`，
-目录文件会挤进被扫集合和那条 `> 10 files` 的哨兵计数。
-而且 `components/README.md` 开头写的是"组件的数据来源只有 store/game.ts 导出的那些 atom"——
-一份文案目录根本没有数据源，不属于那份契约。
-
 ## 文件
 
 | 文件 | 是什么 |

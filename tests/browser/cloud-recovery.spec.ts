@@ -126,3 +126,46 @@ test("two browsers recover the same platform session, take over, and keep the or
     expect(sessions.rows[0]!.count).toBe(1);
   } finally { await firstContext.close(); await secondContext.close(); }
 });
+
+test("offers checkout from account credits and a rejected start, then refreshes on return", async ({ browser }) => {
+  const context = await browser.newContext({ locale: "zh-CN" });
+  const page = await context.newPage();
+  let remaining = 0;
+  let purchases = 0;
+  const checkoutUrl = "https://pay.example.test/checkout";
+  await page.route("**/api/credits", route => route.fulfill({ json: {
+    gamesRemaining: remaining, watcha: { status: "available", purchaseAvailable: true },
+  } }));
+  await page.route("**/api/credits/purchase", route => {
+    expect(route.request().method()).toBe("POST");
+    purchases += 1;
+    return route.fulfill({ json: { url: checkoutUrl } });
+  });
+  await page.route("**/api/game-sessions", route => route.request().method() === "POST"
+    ? route.fulfill({ status: 402, json: { code: "NO_GAME_CREDITS" } }) : route.fallback());
+  await page.route("**/api/active-game", route => route.fulfill({ json: { summary: null } }));
+
+  try {
+    await signIn(page);
+    await page.getByRole("button", { name: "账户信息", exact: true }).click();
+    const account = page.getByRole("dialog", { name: "账户信息", exact: true });
+    await expect(account.getByText("剩余额度：0 局", { exact: true })).toBeVisible();
+    expect(purchases).toBe(0);
+    await account.getByRole("button", { name: "购买对局额度", exact: true }).click();
+    const purchase = page.getByRole("dialog", { name: "购买对局额度", exact: true });
+    await expect(purchase.getByRole("link", { name: "前往爱猹收购买" })).toHaveAttribute("href", checkoutUrl);
+
+    remaining = 5;
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await expect(purchase.getByText("剩余额度：5 局", { exact: true })).toBeVisible();
+    await purchase.getByRole("button", { name: "关闭额度购买" }).click();
+    await expect(account.getByRole("button", { name: "购买对局额度", exact: true })).toBeVisible();
+    await account.getByRole("button", { name: "关闭账户信息" }).click();
+
+    remaining = 0;
+    await page.getByRole("button", { name: "入座", exact: true }).click();
+    await page.getByRole("alert").getByRole("button", { name: "购买对局额度", exact: true }).click();
+    await expect(purchase.getByRole("link", { name: "前往爱猹收购买" })).toBeVisible();
+    expect(purchases).toBe(2);
+  } finally { await context.close(); }
+});

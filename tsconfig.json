@@ -5,10 +5,7 @@
     "allowJs": true,
     "skipLibCheck": true,
     "strict": true,
-    /**
-     * 很烦，但正是它会逼你处理 players[id] 可能为 undefined 的情况。
-     * 引擎里到处是按 PlayerId 下标取人，没有它这类 bug 会一路跑到运行时。
-     */
+    // 按座位号索引时必须处理座位缺失。
     "noUncheckedIndexedAccess": true,
     "noUnusedLocals": true,
     "noUnusedParameters": true,

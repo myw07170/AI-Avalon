@@ -51,6 +51,13 @@
   --surface-gradient: linear-gradient(160deg, var(--color-ink-highlight), var(--color-ink-raised) 70%);
   --gold-gradient: linear-gradient(180deg, var(--color-brass-light), var(--color-brass-fill));
   --selected-shadow: inset 0 1px 0 #635C43, inset 0 -1px 0 #171C21, 0 2px 6px #030A10;
+  --motion-snap: linear(0, 0.0543, 0.1756, 0.3201, 0.4626, 0.59, 0.697, 0.7828, 0.8491, 0.8987, 0.9346, 0.9598, 0.977, 0.9883, 1);
+  --motion-in: cubic-bezier(0.23, 1, 0.32, 1);
+  --motion-out: cubic-bezier(0.55, 0, 1, 0.45);
+}
+
+@media (max-width: 639px) {
+  :root { --app-header-height: 4rem; }
 }
 
 body {
@@ -103,6 +110,18 @@ body {
   box-shadow: inset 0 1px 0 #163043, inset 0 -1px 0 #06121D, 0 4px 12px #030C15;
 }
 
+.lobby-table {
+  border-radius: var(--radius-xl);
+  background-color: var(--color-ink-raised);
+  background-image: radial-gradient(ellipse at center, #142a37 0%, var(--color-ink-raised) 75%);
+}
+
+.mission-cell {
+  border: 1px solid var(--color-ink-line);
+  border-radius: var(--radius-lg);
+  background-color: var(--color-ink-raised);
+}
+
 .ui-selected { box-shadow: var(--selected-shadow); }
 .ui-disabled, button:disabled, [aria-disabled="true"] {
   background-color: var(--color-disabled);
@@ -137,7 +156,6 @@ body {
   padding: 0.5rem 0.875rem;
   color: var(--color-vellum);
   font-size: 0.8125rem;
-  transition: background-color 160ms, border-color 160ms, box-shadow 160ms;
 }
 .ui-button:hover:not(:disabled) { border-color: var(--color-brass); box-shadow: var(--selected-shadow); }
 .ui-button:disabled { cursor: not-allowed; background-image: none; box-shadow: none; }
@@ -164,11 +182,38 @@ body {
 
 }
 
+:is(.ui-button, .ui-button-primary, .ui-press) {
+  transition: background-color 160ms, border-color 160ms, color 160ms, box-shadow 160ms, scale 160ms var(--motion-snap);
+}
+
+:is(.ui-button, .ui-button-primary, .ui-press):active:not(:disabled, [aria-disabled="true"]) {
+  scale: 0.97;
+  transition-duration: 65ms;
+}
+
 .lobby-drawer aside { height: 100%; border: 0; background: var(--color-sidebar); }
 .lobby-drawer aside > header:first-child { display: none; }
 
-@keyframes dialog-rise { from { transform: translateY(10px) scale(0.98); } }
-.dialog-rise { animation: dialog-rise 220ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+@keyframes dialog-rise { from { opacity: 0; transform: translateY(8px) scale(0.97); } }
+@keyframes dialog-settle { to { opacity: 0; transform: translateY(5px) scale(0.98); } }
+@keyframes veil-in { from { opacity: 0; } }
+@keyframes veil-out { to { opacity: 0; } }
+@keyframes drawer-in { from { transform: translateX(-100%); } }
+@keyframes drawer-out { to { transform: translateX(-100%); } }
+@keyframes popover-in { from { opacity: 0; scale: 0.97; } }
+@keyframes popover-out { to { opacity: 0; scale: 0.98; } }
+@keyframes table-arrive { from { opacity: 0.55; scale: 0.985; } }
+
+.dialog-rise[data-state="open"] { animation: dialog-rise 240ms var(--motion-in) both; }
+.dialog-rise[data-state="closed"] { animation: dialog-settle 150ms var(--motion-out) both; }
+.dialog-veil[data-state="open"] { animation: veil-in 200ms var(--motion-in) both; }
+.dialog-veil[data-state="closed"] { animation: veil-out 150ms var(--motion-out) both; }
+.lobby-drawer[data-state="open"] { animation: drawer-in 270ms var(--motion-in) both; }
+.lobby-drawer[data-state="closed"] { animation: drawer-out 170ms var(--motion-out) both; }
+.popover-float { transform-origin: var(--radix-popover-content-transform-origin); }
+.popover-float[data-state="open"] { animation: popover-in 190ms var(--motion-in) both; }
+.popover-float[data-state="closed"] { animation: popover-out 120ms var(--motion-out) both; }
+.lobby-first-visit .round-table-art { animation: table-arrive 360ms var(--motion-in) both; }
 
 /* Sprite sheets contain only opaque painted art; clipping supplies the shape. */
 .art-portrait { display: block; overflow: hidden; background-repeat: no-repeat; background-color: var(--color-ink); }
@@ -198,10 +243,14 @@ html[data-locale="en"] {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  :is(.ui-button, .ui-button-primary, .ui-press):active:not(:disabled, [aria-disabled="true"]) { scale: 1; }
+  .dialog-rise[data-state], .dialog-veil[data-state], .lobby-drawer[data-state], .popover-float[data-state],
+  .lobby-first-visit .round-table-art { animation: none; }
+
   *, *::before, *::after {
-    animation-duration: 0.01ms !important;
+    animation-duration: 0s !important;
     animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
+    transition-duration: 0s !important;
     scroll-behavior: auto !important;
   }
 }

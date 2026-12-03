@@ -1,6 +1,8 @@
 import type { AiErrorCode } from "@/lib/ai/errors";
 import { AuthError, requireAuthenticatedUser } from "@/lib/supabase/auth";
 import { QuotaError, readUserCredits } from "@/lib/supabase/quota";
+import type { CreditsSnapshot } from "@/lib/credits/model";
+import { readWatchaAccess, readWatchaConfig } from "@/lib/credits/watcha";
 
 export const maxDuration = 10;
 
@@ -11,7 +13,17 @@ export async function GET(request: Request): Promise<Response> {
   let auth;
   try {
     auth = await requireAuthenticatedUser(request);
-    const credits = await readUserCredits(auth.userId);
+    auth.responseHeaders.set("Cache-Control", "private, no-store");
+    const local = await readUserCredits(auth.userId);
+    const config = readWatchaConfig();
+    let credits: CreditsSnapshot = local;
+    if (config.status !== "disabled") {
+      const paid = config.status === "ready" ? await readWatchaAccess(config, auth.userId).catch(() => null) : null;
+      credits = paid ? {
+        gamesRemaining: local.gamesRemaining + paid.remaining,
+        watcha: { status: "available", purchaseAvailable: paid.purchase !== null },
+      } : { ...local, watcha: { status: "unavailable" } };
+    }
     return Response.json(credits, { headers: auth.responseHeaders });
   } catch (error) {
     if (error instanceof AuthError) {

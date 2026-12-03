@@ -5,6 +5,9 @@
     "src/app/api/ai/route.ts": {
       "maxDuration": 300,
       "supportsCancellation": true
+    },
+    "src/app/api/tts/route.ts": {
+      "supportsCancellation": true
     }
   }
 }

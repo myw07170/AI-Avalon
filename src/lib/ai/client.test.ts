@@ -529,14 +529,14 @@ describe("用户自带 LLM 配置", () => {
     expect(fetchFn).not.toHaveBeenCalled();
   });
 
-  it("provider 默认 baseUrl 与请求字段按现有协议发送", async () => {
+  it.each([undefined, null, 0, 1.5])("自带 temperature=%s 时保留显式数值，其余交给模型默认值", async (temperature) => {
     const provider = fakeProvider([{ content: VOTE_JSON }]);
     const config = {
       ...providerConfigFromUserConfig({
         provider: "openai",
         apiKey: "sk-user-secret-key",
         model: "gpt-test",
-        temperature: null,
+        temperature,
         maxTokens: 120,
         extraBody: { reasoning_effort: "minimal" },
       }),
@@ -550,7 +550,11 @@ describe("用户自带 LLM 配置", () => {
       Authorization: "Bearer sk-user-secret-key",
     });
     expect(provider.calls[0]?.body.model).toBe("gpt-test");
-    expect(provider.calls[0]?.body).not.toHaveProperty("temperature");
+    if (temperature == null) {
+      expect(provider.calls[0]?.body).not.toHaveProperty("temperature");
+    } else {
+      expect(provider.calls[0]?.body.temperature).toBe(temperature);
+    }
     expect(provider.calls[0]?.body.max_tokens).toBe(120);
     expect(provider.calls[0]?.body).toMatchObject({ reasoning_effort: "minimal" });
   });

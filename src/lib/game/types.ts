@@ -1,17 +1,6 @@
 /**
- * 阿瓦隆核心类型定义
- *
- * 本文件的核心是 GameState 与 PlayerView 的分离：
- * - GameState 是引擎的全知视角，包含所有身份和匿名票的真实来源
- * - PlayerView 是单个玩家的受限视角，是构建 AI prompt 的唯一合法输入
- *
- * 任何把 GameState 传给 LLM 的代码都是 bug，即使它"看起来能跑"。
- *
- * 三条贯穿全文件的约定：
- * 1. 只有「已结算」的信息才可以进入 PlayerView。未结算的中间态（pending）一律留在 GameState。
- * 2. 任何"顺序"都可能泄漏身份。派西维尔看到的两人、任务的匿名票，都必须按 id 升序排列，
- *    不能保留"梅林在前 / 提交先后"的原始顺序。
- * 3. 引擎不做容错。非法输入抛 EngineError，不静默修正。
+ * 完整 GameState 留在引擎。PlayerView 只包含当前座位可见的信息，是 AI 提示词的输入。
+ * 未结算的动作留在 pending。匿名信息的排列须避免透露身份或提交顺序。
  */
 
 export type PlayerId = number;
@@ -39,16 +28,7 @@ export const ROLE_TEAM: Record<Role, Team> = {
   MINION: "EVIL",
 };
 
-/**
- * 角色的引擎侧元数据。
- *
- * 【label 与 ability 不在这里，在 `src/i18n/roles.ts`】那两个字段是纯展示：
- * 引擎的任何判定都不该读它们，而且它们要分语言 —— 整张表 locale 化会逼着
- * `optional` 跟着复制两份，还会把语言这一维拖进 config.ts 的构成函数，
- * 那些函数和语言毫无关系。
- *
- * 留在这里的两个字段都有判定用途：`team` 供阵营判定，`optional` 供 getEvilOptions。
- */
+/** 引擎元数据用于阵营和配置判定，展示用的角色名称与介绍由语言目录提供。 */
 export interface RoleMeta {
   team: Team;
   /** 是否为可选角色（忠臣/爪牙是填充位，莫德雷德/奥伯伦按人数启用） */
@@ -115,9 +95,6 @@ export interface GameConfig {
 // 可调项：莫德雷德 0-1、奥伯伦 0-1、爪牙 0 至填满。
 // 忠臣数量由好人名额减去梅林和派西维尔算出，不由用户指定。
 
-/** 数量可由用户调整的角色。其余角色的数量被规则或名额算死 */
-export type AdjustableRole = "MORDRED" | "OBERON" | "MINION" | "LOYAL_SERVANT";
-
 /** 各角色的数量上下界，min === max 表示锁定 */
 export interface RoleBound {
   min: number;
@@ -145,13 +122,7 @@ export type ConfigIssueCode =
  * 配置的单条问题。
  * severity "error" 阻止开局；"warning" 只提示，不拦。
  */
-/**
- * 渲染一条 ConfigIssue 要用到的数字与角色。
- *
- * 【为什么不是一句拼好的话】这条 issue 会被 SetupScreen 逐字渲染给玩家，
- * 也就是说它是**玩家文案**，得跟着语言走。而引擎不该产出人类语言：
- * 它给出 code + 参数，句子在 `src/i18n` 里拼。
- */
+/** 配置错误的结构化参数。界面按 code 和参数生成当前语言的提示。 */
 export interface ConfigIssueParams {
   playerCount?: number;
   roleCount?: number;
@@ -174,16 +145,7 @@ export interface ConfigIssue {
   roles?: Role[];
 }
 
-/**
- * 玩家点了一个不合法的东西，被界面拦下来的原因。
- *
- * 【为什么和 ConfigIssue、EngineErrorCode 放在一起】三者是同一类东西：
- * "某件事为什么不允许"的**结构化答案**。引擎与 store 都不产出人类语言，
- * 句子一律在 `src/i18n` 里拼——那是唯一知道当前语言的地方。
- *
- * 【判定逻辑不在这里】`validateHumanAction` 在 store/game.ts：它要读 HumanTurn，
- * 那是驱动层的概念。这里只有形状。
- */
+/** 驱动层校验玩家提交时返回的结构化问题。 */
 export type ActionProblem =
   | { code: "WRONG_ACTION"; got: GameAction["type"]; allowed: GameAction["type"][] }
   | { code: "SYSTEM_ACTION"; got: GameAction["type"] }
@@ -196,23 +158,12 @@ export type ActionProblem =
   | { code: "BAD_TARGET"; seat: PlayerId }
   | { code: "NO_GAME" };
 
-export type ActionProblemCode = ActionProblem["code"];
-
 /** 随机源。引擎所有随机行为都必须走它，方便测试注入固定序列 */
 export type RngFn = () => number;
 
 /**
- * 人设的隐藏画像：这个人**打牌**时是什么样，而不是他长什么样。
- *
- * 字段取自参考项目 wolfcha 的 persona/playerMind——它那 14 个字段真正在起作用的就是这几类：
- * 先注意什么、话多话少、被逼时怎么反应、会在哪儿犯错。
- * 五个 AI 说一样的话，一半原因是它们拿到的人设只有"谨慎保守"这种形容词，
- * 而形容词不改变模型关注什么。
- *
- * 【全部写自然语言，不写标签】不要 high/low/aggressive，也**不要写字数区间**
- * （rules.md §6：中文模型对字数的感知很差，卡字数只会推高 fallback 率）。
- *
- * 不进 PlayerView——它由 orchestrator 单独交给 AI 层，所以加字段不影响信息隔离。
+ * 供 AI 使用的隐藏人设。以自然语言描述观察重点、发言风格和压力反应。
+ * 由驱动层单独交给 AI，玩家视角中省略完整画像。
  */
 export interface PersonaMind {
   /** 最先注意什么：票型、发言口气、上车次数、位置关系…… */
@@ -312,12 +263,7 @@ export type WinReason =
   /** 同一轮否决次数达到上限 */
   | "REJECT_LIMIT";
 
-/**
- * 各阶段的未结算中间态。
- *
- * 单独收进一个对象，是为了让「进入新阶段必须清空 pending」这件事在代码里一眼可见，
- * 也让信息隔离测试变得简单：断言 PlayerView 序列化后不含 pending 的任何内容即可。
- */
+/** 各阶段未结算的动作，切换阶段时清空。 */
 export interface PendingState {
   /** ROLE_REVEAL：已确认查看身份的玩家 */
   acknowledged: PlayerId[];
@@ -410,13 +356,7 @@ export type GameEvent =
 // 玩家受限视角 —— AI prompt 的唯一合法输入
 // ---------------------------------------------------------------------------
 
-/**
- * 某玩家对另一玩家身份的已知信息。
- *
- * MERLIN_OR_MORGANA 的 playerIds 必须按 id 升序存放。
- * 若按 [梅林, 莫甘娜] 的顺序生成，派西维尔的 prompt 就直接泄漏了答案——
- * 这是本项目最隐蔽的信息泄漏点，务必在可见性测试里单独断言。
- */
+/** MERLIN_OR_MORGANA 按座位号升序排列，避免派西维尔从顺序区分两人。 */
 export type Knowledge =
   | { kind: "IS_EVIL"; playerId: PlayerId }
   | { kind: "MERLIN_OR_MORGANA"; playerIds: [PlayerId, PlayerId] };
@@ -442,15 +382,7 @@ export interface PublicProposalRecord {
   forced: boolean;
 }
 
-/**
- * 两种视角共有的公开面：凡是"这一桌所有人都看得见"的东西都在这里。
- *
- * 【为什么把它提出来】观战视角（SpectatorView）和玩家视角（PlayerView）唯一的差别
- * 是"有没有自己"。公开面写两遍，早晚会有人只给其中一份加字段。
- * 提成基类之后，加公开字段只有这一个地方能加。
- *
- * **字段名与顺序一个都没动**，PlayerView 的结构与拆分前完全一致。
- */
+/** 落座和观战视角共用的公开对局信息。 */
 export interface PublicView {
   phase: Phase;
   missionIndex: number;
@@ -459,15 +391,7 @@ export interface PublicView {
   maxRejects: number;
 
   players: Array<{ id: PlayerId; name: string; isHuman: boolean }>;
-  /**
-   * 本局角色构成。开局公开信息（rules.md §3.2），**只有数量、没有座位**。
-   *
-   * 少了它 AI 会明显变笨：7 人局梅林只看到 2 个坏人、而本局坏人有 3 个时，
-   * 他本该立刻推出"有莫德雷德"。这个推理需要知道构成才做得出来。
-   *
-   * 形状上就带不了座位，所以它不构成泄漏——view.leak.test.ts 里有一条
-   * "每个座位拿到的 roleComposition 完全相同"专门钉住这一点。
-   */
+  /** 开局公开的角色数量（规则 §3.2），可用于推断仍未发现的角色。 */
   roleComposition: RoleCounts;
   missionConfigs: MissionConfig[];
   /** 等于 missionConfigs[missionIndex]，冗余出来方便写 prompt */
@@ -515,18 +439,7 @@ export interface PlayerView extends PublicView {
   selfSubmitted: boolean;
 }
 
-/**
- * 观战视角：全 AI 对局，没有"自己"，但带着全场身份。
- *
- * 【self* 写成字面量 null 而不是省略字段】这样 `view.selfId === null` 就能把
- * AnyView 收窄到这一支，组件里那些 `player.id === view.selfId` 一行都不用改，
- * 而且恒为 false——正是观战该有的行为。省略字段做不到这一点，
- * 只会让每个消费者去写 `"selfId" in view`。
- *
- * 【它进不了 AI 层，这是类型层面的防线】AiDecisionRequest.view 是 PlayerView，
- * 而 selfId: null 不兼容 PlayerId，把观战视角喂进 buildPrompt 是**编译错误**。
- * 不要为任何理由把那个字段放宽成 AnyView。
- */
+/** 全 AI 局的观战视角。用字面量 null 区分于玩家视角，使类型检查阻止把它传给 AI。 */
 export interface SpectatorView extends PublicView {
   selfId: null;
   selfRole: null;
@@ -536,13 +449,7 @@ export interface SpectatorView extends PublicView {
   /** 观战不提交任何东西。恒 false */
   selfSubmitted: false;
 
-  /**
-   * 全场身份。**引擎恒给全量**——盖着还是翻开是 UI 的事（store 的 revealedSeatsAtom）。
-   *
-   * 【为什么不在这里按翻牌状态裁剪】那会让引擎持有一份界面状态，而且每翻一次牌
-   * 就要重算一遍投影。引擎只回答"观战能知道什么"，
-   * "观战者此刻想不想知道"是另一层的问题。
-   */
+  /** 引擎提供完整观战身份，由界面按翻牌状态筛选。 */
   roles: Record<PlayerId, Role>;
 }
 
@@ -560,13 +467,7 @@ export type AnyView = PlayerView | SpectatorView;
 export type GameAction =
   | { type: "START_GAME" }
   | { type: "ACKNOWLEDGE"; playerId: PlayerId }
-  /**
-   * 组队提议。`statement` 是队长的公开选人说明——它**就是**队长在本次提议讨论里
-   * 的那一次发言（rules.md §4.4「队长先发言解释选人理由」），由 reduce 记进 speeches，
-   * 队长因此不会在 PROPOSAL_DISCUSSION 里再轮到一次。
-   *
-   * 与 `SPEAK.content` 同类：引擎不校验文本内容，那是策略问题不是合法性问题。
-   */
+  /** 队长的组队说明也是本次讨论的第一条发言，讨论阶段直接从下一位开始。 */
   | { type: "PROPOSE_TEAM"; playerId: PlayerId; team: PlayerId[]; statement: string }
   | { type: "SPEAK"; playerId: PlayerId; content: string }
   | { type: "CAST_VOTE"; playerId: PlayerId; approve: boolean }
@@ -577,13 +478,7 @@ export type GameAction =
 
 export type ActionType = GameAction["type"];
 
-/**
- * 引擎错误的分类。
- *
- * 【提成具名类型是为了能按它建表】`src/i18n` 里有一张 `Record<EngineErrorCode, string>`：
- * EngineError 的 message 是拿引擎内部状态拼出来的诊断，玩家读不懂也不该读到，
- * 所以界面上显示的是按 code 写的一句人话。写成内联联合的话那张表就没法要求完整。
- */
+/** 界面按错误码生成本地化提示，错误原文用于诊断。 */
 export type EngineErrorCode =
   | "ILLEGAL_PHASE"
   | "NOT_YOUR_TURN"
@@ -662,30 +557,14 @@ export interface AiDecisionPayload {
   ASSASSINATION: AiAssassination;
 }
 
-/**
- * 所有 AI 调用的统一签名。
- *
- * legalActions 由 getLegalActions 产出，模型只能在其中选择；
- * 校验失败重试 maxRetries 次，仍失败则由引擎在 legalActions 里随机兜底。
- * view 是唯一的上下文来源——不要在这里塞任何来自 GameState 的字段。
- */
+/** 候选动作由引擎提供。AI 的对局上下文仅来自当前座位的 PlayerView。 */
 export interface AiDecisionRequest<K extends AiDecisionKind> {
   kind: K;
   view: PlayerView;
   persona: Persona;
   legalActions: GameAction[];
   maxRetries: number;
-  /**
-   * 用哪一份 prompt 语料。
-   *
-   * 【必填，不是可选】可选字段配一个 `?? "zh"` 就是静默回退：英文界面配一桌
-   * 说中文的 AI，而没有任何东西会报错。必填的成本是十几个构造点各改一个 token，
-   * 而 `tsc` 会把它们全找出来。
-   *
-   * 【类型是 string 不是 Locale】`@/lib/game` 是引擎，不该认识 `src/i18n`。
-   * 取值由 buildPrompt 那一侧的 `Record<Locale, ...>` 索引来约束——
-   * 传了别的值那里会当场报错。
-   */
+  /** 开局固定的提示词语言。使用字面量联合类型，避免引擎依赖 UI 语言模块。 */
   locale: "zh" | "en";
 }
 

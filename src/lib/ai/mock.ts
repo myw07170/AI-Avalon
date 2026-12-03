@@ -86,10 +86,7 @@ function mockText(req: AiDecisionRequest<AiDecisionKind>, topic: string): string
   );
 }
 
-/**
- * 随机怀疑度。约定是 0-1，与 prompt 里写给模型的一致。
- * 每次都填，好让这个可选字段在阶段 6 的热力图落地之前就不是死字段。
- */
+/** 为 mock 发言生成 0–1 的怀疑度，与提示词的约定一致。 */
 function mockSuspicions(
   view: PlayerView,
   rng: RngFn,

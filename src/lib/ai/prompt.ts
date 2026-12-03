@@ -1,25 +1,6 @@
 /**
- * PlayerView -> prompt 字符串。
- *
- * 【类型层面的防泄漏】本文件的函数签名只接受 AiDecisionRequest，永远不接受 GameState。
- * 谁想加一个 state 参数进来，就是在拆信息隔离，不要同意。
- *
- * `AiDecisionRequest.locale` **不是那道防线上的裂缝**：它是一个二值标量，
- * 不携带任何对局信息。加它是为了让 buildPrompt 知道该查哪一份语料，
- * 而不是为了让它多看见什么。
- *
- * 依赖方向上也够不到：本文件只 import types.ts 的类型与 ROLE_META、config.ts 的公开表、
- * i18n/roles.ts 的角色名、以及 prompt-copy 的语料，不 import view.ts / legal.ts / reduce.ts。
- *
- * 【这个文件里一条字面量都没有】全部措辞在 `prompt-copy.zh.ts` / `prompt-copy.en.ts`。
- * 那两份各自带着几百行注释，记着每句话是哪一局跑出来的——**改措辞去那边改，
- * 别在这里拼字符串**，不然下一个人就找不到那些出处了。
- *
- * 【分节结构不是排版】prompt.test.ts 按段头把结果切成段（中文是 `【】`，英文是
- * markdown 标题），断言【当前局势】【历史】【你的人设】【输出格式】四段里不出现
- * 任何角色名——泄漏一旦发生，几乎必然出现在【历史】里（把任务票的投票人渲染出来
- * 是最典型的一种）。加新段落时想清楚它属于哪一类，别把身份信息塞进本该干净的段。
- * 段名现在是 `SectionKey`，测试从语料表里取，所以改段名不会让某段静默掉出扫描。
+ * 从当前 AI 的 PlayerView 构建提示词。措辞来自双语语料，段落由 SectionKey 标识。
+ * 按段测试保护公开历史和局势中的身份隔离。
  */
 import { ROLE_TEXT, type RoleText } from "@/i18n/roles";
 import { ROLE_ORDER, countEvil } from "../game/config";
@@ -43,12 +24,6 @@ import {
 
 type AnyRequest = AiDecisionRequest<AiDecisionKind>;
 
-/**
- * 一次 buildPrompt 里到处要传的两张表。
- *
- * 【打成一个包而不是两个参数】每个 section 函数都要它俩，分开传等于每处多写一个形参，
- * 而它们的生命周期完全一致：同一次调用、同一种语言。
- */
 interface Copy {
   c: PromptCopy;
   roles: Record<Role, RoleText>;
@@ -154,13 +129,7 @@ function identitySection(view: PlayerView, copy: Copy): string {
   return section(copy, "identity", lines.join("\n"));
 }
 
-/**
- * knowledge 的渲染。
- *
- * MERLIN_OR_MORGANA 的两个座位号由 visibility.ts 保证按升序存放，这里**原样输出**。
- * 若在这里重排或按"梅林在前"渲染，派西维尔每局都能秒选对——
- * 这是全项目最隐蔽的一处泄漏点，阶段 2 已经踩过一次，prompt 层再钉一次。
- */
+/** 保留派西维尔候选座位的升序，避免通过排列暴露真实身份。 */
 function knowledgeLine(item: Knowledge, { c, roles }: Copy): string {
   if (item.kind === "IS_EVIL") return c.knowledge.isEvil(c.seat(item.playerId));
   const [a, b] = item.playerIds;
@@ -285,25 +254,12 @@ function historySection(view: PlayerView, copy: Copy): string {
   return section(copy, "history", blocks.join("\n"));
 }
 
-/**
- * 发言归属的第几次提议。
- *
- * 不标的话，一轮里被否决两次的三批发言在【全场发言】里糊成一片，
- * 模型分不清哪句是冲着哪个队伍说的。
- */
+/** 给发言标记提议序号，以区分同轮被否决前后的讨论。 */
 function attemptLabel(speech: Speech, { c }: Copy): string {
   return c.speeches.attempt(speech.attempt + 1);
 }
 
-/**
- * 发言原样输出，不加工也不改写——加工过的转述会让模型对不上号。
- *
- * 【自己那几条要标出来】几十行清一色 `座位 N：`，而"你是座位几"只在【你的身份】里
- * 说过一次，隔着整份 prompt。真跑出来的症状是**模型跟着满场一起怀疑自己**：
- * seed 52848 那局的莫甘娜（座位 0）从第 2 轮起就在用第三人称追问"座0，你刚才说……"，
- * 到刺杀阶段直接说"我现在最怀疑的是座0"，全场的刀最后就递到了她自己头上。
- *
- */
+/** 保留发言原文并标出模型所在座位的发言，防止模型把自己当作其他玩家。 */
 function speechLine(speech: Speech, selfId: PlayerId, copy: Copy): string {
   const { c } = copy;
   const round = c.nth(speech.missionIndex);
@@ -333,13 +289,7 @@ function speechSection(view: PlayerView, copy: Copy): string {
 // 本次决策
 // ---------------------------------------------------------------------------
 
-/**
- * 【你的视角】——每人一组不同的切入角度。
- *
- * 内容由 perspective.ts 产出，那里只给**事实 + 要不要提**，绝不给立场或结论
- * （理由见那个文件的头注释：我们和 wolfcha 各自踩过一次同样的坑）。
- * 没有任何角度可给时整段不渲染，不写"暂无"占位——空段落只会稀释注意力。
- */
+/** 视角只提供事实和公开范围，空视角省略整段。 */
 function perspectiveSection(view: PlayerView, copy: Copy): string | null {
   const { c } = copy;
   const hints = buildPerspective(view, c);
@@ -351,18 +301,7 @@ function perspectiveSection(view: PlayerView, copy: Copy): string | null {
   );
 }
 
-/**
- * 你排第几个说、谁已经说过了。
- *
- * 【为什么值得单独说一句】不给位次的话，模型不知道自己处在什么信息位置：
- * 第一个发言的人会凭空引用"前面几位提到"，最后一个会说"再看看 X 号怎么说"——
- * 而 X 号已经说完了。这两种毛病在首两局的记录里都出现过，wolfcha 也各写了一条防它们。
- *
- * 数据全部来自 view.progress 与 view.speakingOrder，不需要引擎多给任何字段。
- *
- * 【提议讨论里位次天然从 2 起】speakingOrder[0] 是队长，而他那一次已经被选人说明占掉了
- * （phases/transitions.ts）。所以这里照实渲染就对了：已发言列表里本来就该有队长。
- */
+/** 发言次序来自公开进度。组队说明占用队长的位置，讨论从第二位开始。 */
 function speakOrderLines(view: PlayerView, { c }: Copy): string[] {
   const { speakingOrder, progress } = view;
   if (speakingOrder.length === 0) return [];
@@ -395,14 +334,7 @@ function speakOrderLines(view: PlayerView, { c }: Copy): string[] {
 // 与当初"好人试图打失败票"完全同型，解法也照搬：**在模型最后读到的地方再钉一次**。
 // ---------------------------------------------------------------------------
 
-/**
- * 已知坏人 + 自己，从 **view.knowledge** 推出来。
- *
- * 【只能用 view.knowledge，绝不能用 roleComposition 或任何"本局坏人是谁"的全局信息】
- * 刺客的 knowledge 里没有奥伯伦（rules.md §3.3 的双向盲区），所以奥伯伦**照样会出现在
- * 可考虑的目标里**——那是正确的游戏后果，不是要修的 bug。拿全局坏人名单去算，
- * 等于让刺客凭空认出奥伯伦，那是一次货真价实的信息泄漏。
- */
+/** 只从当前玩家的 knowledge 推导可排除的刺杀目标，避免暴露互不知晓的奥伯伦。 */
 function knownEvilSeats(view: PlayerView): PlayerId[] {
   return view.knowledge.flatMap((item) => (item.kind === "IS_EVIL" ? [item.playerId] : []));
 }
@@ -425,12 +357,7 @@ function annotatedTargets(
     .join("\n");
 }
 
-/**
- * 合法选项一律从 req.legalActions 渲染，绝不自己推。
- *
- * 最要紧的是任务票那一条：好人的候选列表里根本没有"失败"，
- * prompt 就不该提它的存在——提了等于教模型去试一个必然被引擎拒绝的动作。
- */
+/** 从 legalActions 渲染候选项。好人的任务票只列出成功。 */
 function decisionSection(req: AnyRequest, copy: Copy): string {
   const { c, roles } = copy;
   const { view, legalActions } = req;
@@ -446,7 +373,7 @@ function decisionSection(req: AnyRequest, copy: Copy): string {
           d.team.candidates(c.seatList(view.players.map((p) => p.id))),
           d.team.noDuplicate,
           d.team.reviewHistory(refTo(copy, "history")),
-          d.team.statement(c.speechLength),
+          d.team.statement,
           d.team.statementIsSpeech,
           c.publicSpeechRules,
         ].join("\n"),
@@ -459,7 +386,7 @@ function decisionSection(req: AnyRequest, copy: Copy): string {
         [
           d.speech.proposal,
           ...speakOrderLines(view, copy),
-          d.speech.requirement(c.speechLength),
+          d.speech.requirement,
           d.speech.freedom,
           c.publicSpeechRules,
         ].join("\n"),
@@ -521,12 +448,7 @@ function outputSection(req: AnyRequest, copy: Copy): string {
   const { c } = copy;
   const extra = req.kind === "SPEECH" ? c.output.suspicions : "";
 
-  /**
-   * 只有一个合法值的字段，在**最后读到的这一段**再钉一次。
-   *
-   * 值从 legalActions 里取，不写死 true：这样"好人只能出成功"这条规则仍然只由
-   * legal.ts 说了算，prompt 只是把它复述出来（与本文件"合法选项一律从 legalActions 渲染"同源）。
-   */
+  /** 在输出格式中重申来自 legalActions 的唯一合法值。 */
   const cards =
     req.kind === "MISSION_CARD"
       ? actionsOfType(req.legalActions, "CAST_MISSION_CARD")
@@ -534,12 +456,7 @@ function outputSection(req: AnyRequest, copy: Copy): string {
   const only = cards.length === 1 ? cards[0] : undefined;
   const forced = only ? c.output.forcedSuccess(only.success) : "";
 
-  /**
-   * 刺杀的排除项在这里再钉一次，理由与上面那条完全相同——
-   * 【本次决策】说过一遍还不够，两局真实对局里刺客都刺了自己的队友。
-   *
-   * 座位号同样取自 view.knowledge，不是写死的名单（见 knownEvilSeats 的注释）。
-   */
+  /** 在输出格式中再次列出当前视角已知的刺杀排除项。 */
   const banned =
     req.kind === "ASSASSINATION"
       ? [...knownEvilSeats(req.view), req.view.selfId].sort((a, b) => a - b)
@@ -560,17 +477,7 @@ function outputSection(req: AnyRequest, copy: Copy): string {
 // 入口
 // ---------------------------------------------------------------------------
 
-/**
- * 结构：游戏规则 → 本局配置 → 你的身份 → 你知道的 → 人设 → 当前局势
- *   → 历史（提议、投票、任务结果）→ 全场发言 → 你的视角 → 本次决策 + 合法选项 → 输出格式。
- *
- * 不做历史截断。5 人局满打满算 50 条发言，撑不爆上下文；真爆了应该看得见，
- * 而不是被一个 .slice(-20) 悄悄藏住（"不写容错"）。prompt.test.ts 有一条长度上界盯着。
- *
- * 【语言只在这一行查一次表】下面每个 section 函数都收同一个 copy，
- * 内部**一个 `if (locale === ...)` 都没有**——两种语言走的是同一条代码路径，
- * 只是查了不同的表。哪天英文那份出了问题，问题只会在 prompt-copy.en.ts 里。
- */
+/** 双语提示词使用同一段落结构。完整历史的长度与身份边界由测试覆盖。 */
 export function buildPrompt<K extends AiDecisionKind>(req: AiDecisionRequest<K>): string {
   const copy = copyOf(req);
   const { view } = req;

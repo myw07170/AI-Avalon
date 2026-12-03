@@ -75,6 +75,8 @@ export const zh = {
     localUnavailable: "浏览器无法保存本机备份；云端对局请确认同步成功，本地模式请允许浏览器存储后重试。",
     apiKeyRequired: "这局使用自带模型，请重新填写原模型的 API Key 后继续。Key 不会写入存档。",
     apiKey: "原模型 API Key", noCredits: "当前账号没有可用对局额度。",
+    awaitingCharge: "等待确认额度", retryStart: "重试开局",
+    chargePending: "正在确认这局的额度扣减。请稍后重试开局，系统会继续处理同一局。",
     players: (count: number) => `${count} 人局`, spectator: "观战", player: (seat: number) => `${seat} 号玩家`, saved: "保存于",
   },
   ui: {
@@ -169,6 +171,17 @@ export const zh = {
     creditsLoading: "正在读取额度…",
     creditsTotal: (n: number) => `剩余额度：${n} 局`,
     creditsUnavailable: "额度暂时不可用",
+    localCredits: (n: number) => `站内剩余 ${n} 局`,
+    paidCreditsUnavailable: "已购额度暂时不可用，请稍后重试。",
+    buyCredits: "购买对局额度",
+    closePurchaseAria: "关闭额度购买",
+    purchaseDescription: "在爱猹收选择额度包。付款后可回到这里查看额度。",
+    purchaseLoading: "正在获取购买链接…",
+    purchaseUnavailable: "购买入口暂时不可用。",
+    purchaseQr: "爱猹收购买二维码",
+    openCheckout: "前往爱猹收购买",
+    retryPurchase: "重新获取购买链接",
+    refreshCredits: "刷新额度",
     errorPrefix: (message: string) => `认证失败：${message}`,
     userLlm: {
       title: "自带 LLM",
@@ -189,8 +202,9 @@ export const zh = {
       modelPlaceholder: "例如 deepseek-chat / gpt-5-nano",
       baseUrl: "Base URL",
       baseUrlPlaceholder: "留空使用 provider 默认地址",
+      qwenBaseUrlHint: "使用 QwenCloud 时，请填写按量付费 Key 所在区域的 Base URL。",
       temperature: "Temperature",
-      temperaturePlaceholder: "0-2，default 表示不发送",
+      temperatureHint: "留空使用模型默认值，也可填 0–2。使用 gpt-5-nano 时请留空。",
       maxTokens: "Max tokens",
       maxTokensPlaceholder: "留空使用 provider 默认值",
       extraBody: "Extra body JSON",
@@ -317,7 +331,7 @@ export const zh = {
     },
   },
 
-  /** ThinkingIndicator.tsx。等模型时全屏唯一会动的东西 */
+  /** 圆桌中央的 AI 等待提示。 */
   thinking: {
     title: "AI 正在行动",
     single: (kind: AiDecisionKind, who: string) => `${who}${zh.thinking.kind[kind]}`,
@@ -483,6 +497,16 @@ export const zh = {
   },
 
   /** speech-feed-model.ts */
+  voice: {
+    toggle: "AI 语音",
+    skip: "跳过朗读",
+    loading: "正在准备语音",
+    playing: "正在朗读",
+    paused: "朗读已暂停",
+    unavailable: "语音不可用",
+    speaker: (name: string) => `${name} 正在发言`,
+  },
+
   feed: {
     groupProposal: (round: number, attempt: number) =>
       `第 ${round} 轮 · 第 ${attempt} 次组队`,
@@ -785,7 +809,6 @@ export const zh = {
     modelCallsAria: "切换是否调用模型",
     modelCallsOn: "remote · 调用模型",
     modelCallsOff: "mock · 不调用模型",
-    /** checkConfig 的 warning。阶段 3 会把 issue.message 也换成结构化的 */
     balanceNote: (message: string) => `${message}。这是平衡性建议，不阻止开局。`,
     /** 不落座时给的一句说明。**不是错误**，所以不拦开局 */
     spectateHint: "不落座就是全 AI 对局，你只看。身份默认全部扣着，随时可以自己翻。",
@@ -820,13 +843,13 @@ export const zh = {
     spectate: "开始观战",
     starting: "开局中…",
     startRemoteFailed: "无法创建远程模型对局",
-    seatAriaSelf: (id: number) => `你的座位，${toDisplaySeatNumber(id)} 号`,
+    seatAriaSelf: (id: number) => `${toDisplaySeatNumber(id)} 号座位，已选`,
     seatAria: (id: number) => `${toDisplaySeatNumber(id)} 号座位`,
     goodCount: (n: number) => `好人 ${n}`,
     evilCount: (n: number) => `坏人 ${n}`,
-    seatHintIdle: "点击任意座位落座，或者直接开始观战",
+    seatHintIdle: "选择一个座位参与，或直接开始观战",
     seatHintSeated: (id: number) =>
-      `点击落座 · 你坐 ${toDisplaySeatNumber(id)} 号 · 再点一次起身`,
+      `已选 ${toDisplaySeatNumber(id)} 号座位 · 再点可取消`,
     missionsNote: "数字是该轮出任务的人数。",
     doubleFailNote: "带 ✳ 的那轮要 2 张失败票才算失败。",
   },

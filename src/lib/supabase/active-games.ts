@@ -1,19 +1,23 @@
 import { z } from "zod";
-import { parseActiveGameSnapshot, summarizeActiveGame, type ActiveGameEnvelope } from "@/lib/active-game";
+import { consumeWatchaCredit, readWatchaConfig, WatchaError } from "@/lib/credits/watcha";
+import { parseActiveGameSnapshot, summarizeActiveGame, type ActiveGameEnvelope } from "@/lib/active-game/snapshot";
 import { createSavedReviewSnapshot } from "@/lib/reviews";
 import { toPlayerView, toSpectatorView } from "@/lib/game";
 import { createSupabaseAdminClient } from "./route";
 import { readMaxAiCallsPerGame } from "./quota";
 
 export class ActiveGameError extends Error {
-  constructor(readonly code: string, readonly status = 409) { super(code); }
+  constructor(readonly code: string, readonly status = 409, readonly retryAfter?: number) { super(code); }
 }
 export const handleSchema = z.object({ gameId: z.string().uuid(), writerId: z.string().uuid(), epoch: z.number().int().positive(), revision: z.number().int().nonnegative() });
 
-export async function activeGameCommand(userId: string, operation: string, payload: unknown = {}): Promise<(ActiveGameEnvelope & { occupied: boolean }) | null> {
+type ServerEnvelope = ActiveGameEnvelope & { occupied: boolean; chargePending?: true };
+type ChargeClaim = { claimId: string; idempotencyKey: string } | { retryAfter: number };
+
+async function databaseCommand<T>(userId: string, operation: string, payload: unknown): Promise<T | null> {
   const { data, error } = await createSupabaseAdminClient().rpc("active_game_command", { p_user_id: userId, p_operation: operation, p_payload: payload });
   if (error) {
-    const known = ["GAME_EXISTS", "GAME_GONE", "GAME_OCCUPIED", "GAME_CONFLICT", "NO_GAME_CREDITS", "AI_CALL_LIMIT_REACHED", "GAME_SESSION_CLOSED", "GAME_SESSION_NOT_FOUND"];
+    const known = ["GAME_EXISTS", "GAME_GONE", "GAME_OCCUPIED", "GAME_CONFLICT", "WATCHA_PENDING", "NO_GAME_CREDITS", "AI_CALL_LIMIT_REACHED", "GAME_SESSION_CLOSED", "GAME_SESSION_NOT_FOUND"];
     const code = known.find(c => error.message.includes(c));
     if (code) throw new ActiveGameError(code, code === "GAME_GONE" ? 404 : code === "NO_GAME_CREDITS" ? 402 : code === "AI_CALL_LIMIT_REACHED" ? 429 : 409);
     console.error("[active-game] database operation failed", operation, error.code);
@@ -22,26 +26,74 @@ export async function activeGameCommand(userId: string, operation: string, paylo
   return data;
 }
 
+export function activeGameCommand(userId: string, operation: string, payload: unknown = {}) {
+  return databaseCommand<ServerEnvelope>(userId, operation, payload);
+}
+
+async function completePaidStart(userId: string, gameId: string, writerId: string): Promise<ServerEnvelope | null> {
+  const config = readWatchaConfig();
+  if (config.status !== "ready") throw new ActiveGameError("WATCHA_PENDING", 503);
+
+  const claim = await databaseCommand<ChargeClaim>(userId, "watcha_claim", { gameId, entitlementId: config.entitlementId });
+  if (!claim) return null;
+  if ("retryAfter" in claim) throw new ActiveGameError("WATCHA_PENDING", 503, claim.retryAfter);
+
+  let result: Awaited<ReturnType<typeof consumeWatchaCredit>>;
+  try {
+    result = await consumeWatchaCredit(config, userId, claim.idempotencyKey);
+  } catch (error) {
+    const retryAfter = error instanceof WatchaError ? error.retryAfter : undefined;
+    if (retryAfter !== undefined) {
+      await databaseCommand(userId, "watcha_defer", { gameId, claimId: claim.claimId, retryAfter }).catch(() => null);
+    }
+    throw new ActiveGameError("WATCHA_PENDING", 503, retryAfter);
+  }
+
+  const envelope = await activeGameCommand(userId, "watcha_settle", { gameId, writerId, claimId: claim.claimId, result }).catch(() => {
+    throw new ActiveGameError("WATCHA_PENDING", 503);
+  });
+  if (result === "insufficient") throw new ActiveGameError("NO_GAME_CREDITS", 402);
+  if (!envelope?.snapshot.gameSessionId) throw new ActiveGameError("WATCHA_PENDING", 503);
+  return envelope;
+}
+
 export async function startActiveGame(userId: string, raw: unknown) {
   const input = z.object({ snapshot: z.unknown(), writerId: z.string().uuid() }).parse(raw);
   const snapshot = parseActiveGameSnapshot(input.snapshot);
   if (snapshot.checkpoint.state.phase !== "SETUP" || snapshot.checkpoint.batch || snapshot.decisions.length || snapshot.gameSessionId) throw new ActiveGameError("INVALID_SAVE", 400);
-  return activeGameCommand(userId, "start", { ...input, snapshot, aiCallLimit: readMaxAiCallsPerGame() });
+  const config = readWatchaConfig();
+  const payload = { ...input, snapshot, aiCallLimit: readMaxAiCallsPerGame(), ...(config.status === "ready" && { watchaEntitlementId: config.entitlementId }) };
+  let envelope;
+  try {
+    envelope = await activeGameCommand(userId, "start", payload);
+  } catch (error) {
+    if (config.status === "unavailable" && error instanceof ActiveGameError && error.code === "NO_GAME_CREDITS") {
+      throw new ActiveGameError("WATCHA_UNAVAILABLE", 503);
+    }
+    throw error;
+  }
+  if (!envelope?.chargePending) return envelope;
+  return await completePaidStart(userId, snapshot.gameId, input.writerId) ?? await activeGameCommand(userId, "start", payload);
 }
 
 export async function activeSummary(userId: string) {
   const envelope = await activeGameCommand(userId, "read");
   if (!envelope) return null;
-  try { return summarizeActiveGame(parseActiveGameSnapshot(envelope.snapshot), envelope.occupied); }
+  try {
+    return { ...summarizeActiveGame(parseActiveGameSnapshot(envelope.snapshot), envelope.occupied), ...(envelope.chargePending && { chargePending: true as const }) };
+  }
   catch {
-    return { gameId: envelope.handle.gameId, compatible: false, occupied: envelope.occupied };
+    return { gameId: envelope.handle.gameId, compatible: false, occupied: envelope.occupied, ...(envelope.chargePending && { chargePending: true as const }) };
   }
 }
 
 export async function resumeActiveGame(userId: string, raw: unknown) {
   const input = z.object({ gameId: z.string().uuid(), writerId: z.string().uuid(), takeover: z.boolean().default(false), backup: z.object({ snapshot: z.unknown(), handle: handleSchema }).optional() }).parse(raw);
   if (input.backup) input.backup.snapshot = parseActiveGameSnapshot(input.backup.snapshot);
-  const envelope = await activeGameCommand(userId, "resume", input);
+  let envelope = await activeGameCommand(userId, "resume", input);
+  if (envelope?.chargePending) {
+    envelope = await completePaidStart(userId, input.gameId, input.writerId) ?? await activeGameCommand(userId, "resume", input);
+  }
   if (!envelope) throw new ActiveGameError("GAME_GONE", 404);
   envelope.snapshot = parseActiveGameSnapshot(envelope.snapshot);
   return envelope;

@@ -68,16 +68,7 @@ export interface TranscriptStats {
 export interface Transcript {
   model: string;
   seed: number;
-  /**
-   * 这一局是用哪种语言跑的。
-   *
-   * 【自曝检测靠它】"作为梅林……" 与 "As Merlin, ..." 是同一件事的两种说法，
-   * 而 selfExposure 的前缀表按语言取。缺了它，一份英文记录会被中文正则扫成
-   * "0 条自曝"——**而那正是 docs/todos.md §6.3 要求逐语言验一遍的那个指标**。
-   * 报错都不会报，只会安静地给出一个漂亮的假数字。
-   *
-   * 【可选，因为老记录里没有】parseTranscript 读不到就当 zh。
-   */
+  /** 自曝检测按本局语言匹配发言，缺少语言字段的旧记录按中文处理。 */
   locale?: Locale;
   seats: TranscriptSeat[];
   speeches: TranscriptSpeech[];

@@ -6,7 +6,7 @@ import { LocaleGate } from "@/i18n/LocaleGate";
 import { useMessages } from "@/i18n/useMessages";
 import { isSavedReviewSnapshot, type SavedReviewSnapshot } from "@/lib/reviews";
 import { AppHeader } from "@/components/AppHeader";
-import { GameOverReview } from "@/components/GameOverPanel";
+import { GameOverReview } from "@/components/review/GameOverPanel";
 
 export default function ReviewPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);

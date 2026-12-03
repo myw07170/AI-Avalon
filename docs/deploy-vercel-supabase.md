@@ -27,6 +27,38 @@
    - Redirect URLs: production URL, `https://<your-domain>/auth/callback`, and `http://localhost:3000/**`
 7. Run Supabase Security Advisor and fix any reported issue before sharing the deployment.
 
+## AI voice
+
+AI voice is enabled by default and uses browser speech when cloud synthesis is unavailable. For authenticated deployments, apply [the voice-quota migration](../supabase/migrations/20261202234350_ai_speech_quota.sql) before enabling cloud synthesis.
+
+For [QwenCloud](https://docs.qwencloud.com/api-reference/speech-synthesis/qwen-audio-tts/websocket-api) in Singapore, set these server environment variables and use a [QwenCloud pay-as-you-go key](https://docs.qwencloud.com/api-reference/preparation/api-key) from the same region:
+
+```dotenv
+AVALON_TTS_PROVIDER=qwencloud
+AVALON_TTS_REGION=ap-southeast-1
+AVALON_TTS_API_KEY=
+```
+
+QwenCloud defaults to `ap-southeast-1` and also supports `cn-beijing`. For [Alibaba Cloud Model Studio](https://help.aliyun.com/en/model-studio/qwen-audio-tts-websocket-api), set `AVALON_TTS_PROVIDER=dashscope` or omit it, and set `AVALON_TTS_WORKSPACE_ID` to the workspace for the API key. Model Studio defaults to `cn-beijing` and also supports `ap-southeast-1`.
+
+Both providers use `qwen-audio-3.0-tts-plus`. A blank key or a Token Plan key (`sk-sp-`) activates browser speech. Restart the local dev server or redeploy after changing the environment variables.
+
+Keep `NEXT_PUBLIC_REQUIRE_AUTH=true` on public deployments. The authenticated endpoint reads the current AI speech from the saved game and reserves a separate allowance of 200 requests and 50,000 characters per account per UTC day. Local or private installations can use the same environment variables with authentication disabled. If neither cloud nor browser speech can play, the game continues with text. The **AI voice** button can be turned off and back on to retry.
+
+## Existing database upgrades
+
+### Watcha Pay sandbox
+
+Apply the `watcha_paid_game_starts` migration before enabling purchase. Configure a sandbox quantity product with a five-game option using `count` as the unit. Set `WATCHA_PAY_API_KEY` and `WATCHA_PAY_ENTITLEMENT_ID` as server environment variables from that same application and sandbox environment. Leave both unset on deployments using site credits alone. [Watcha Pay console](https://pay.watcha.cn/console/account) · [Integration guide](https://pay.watcha.cn/agent.md)
+
+Use a test account in an isolated Supabase project with `NEXT_PUBLIC_REQUIRE_AUTH=true` and `NEXT_PUBLIC_AI_MODE=remote`. `LLM_PROVIDER=mock` exercises the platform session and quota flow with simulated model responses. Record the paid balance before purchase, complete the simulated purchase from the account dialog, refresh credits, and open a platform model game once the site credits are exhausted. Recover the game and verify that the paid balance was decremented only once. Keep the configured entitlement available while any paid start is pending so that the original deduction can be resolved.
+
+### Watcha Pay production
+
+After sandbox verification, confirm the live product is active with the intended price and game count. Apply outstanding Supabase migrations before merging to the Vercel production branch. Set `WATCHA_PAY_API_KEY` and `WATCHA_PAY_ENTITLEMENT_ID` for the same live application in Vercel Production. The deployment picks up those values on its next build. To pause new purchases, suspend the product in Watcha Pay and keep its server configuration available for existing balances and pending charges. [Watcha Pay integration guide](https://pay.watcha.cn/agent.md) · [Vercel environment settings](https://vercel.com/docs/environment-variables/managing-environment-variables)
+
+### Game recovery and credits
+
 For game recovery, apply `20261003225020_active_game_recovery.sql` before deploying
 the application. It adds the account's single active-save slot and backend-only
 transaction RPC. No additional environment variables are needed. Do not expose
@@ -96,7 +128,24 @@ If a Qwen model rejects `enable_thinking`, use `LLM_EXTRA_BODY={"thinking_budget
 
 Vercel only applies environment variable changes to new deployments. After changing Supabase Auth URLs or Vercel env vars, redeploy.
 
-### Bring your own reasoning model
+### Bring your own LLM
+
+1. Open **Use your own LLM** in the lobby sidebar. Choose a provider and enter
+   your API key, model ID, and Base URL if your provider needs a specific endpoint.
+2. Select **Save and enable**. Set the model-call switch to **remote · call model**
+   and start a new game.
+
+- **OpenAI `gpt-5-nano`.** Choose OpenAI, enter `gpt-5-nano`, and leave
+  Temperature blank. A blank Temperature or `default` lets the provider choose
+  its default. Enter a value from `0` to `2` only for models that accept it.
+  [OpenAI parameter compatibility](https://developers.openai.com/api/docs/guides/latest-model?model=gpt-5.4)
+- **QwenCloud.** Choose Qwen and use a pay-as-you-go API key with the Base URL
+  for the region where the key was created. For example, a Singapore key uses
+  `https://ap-southeast-1.maas.qwencloudapi.com/compatible-mode/v1`. Enter a model
+  ID available in that region. QwenCloud limits Token Plan to interactive use
+  in supported coding and agent tools.
+  [QwenCloud regions and endpoints](https://docs.qwencloud.com/developer-guides/getting-started/regions)
+  · [Token Plan usage policy](https://docs.qwencloud.com/token-plan/token-plan-permissions-and-usage)
 
 The checked-in `vercel.json` enables Fluid compute and configures `/api/ai` for
 300 seconds with request cancellation. After deploying, verify the AI function's
@@ -108,12 +157,9 @@ reads. The browser has a 315-second safety timeout. Exhausting the budget pauses
 the game at its checkpoint and shows Retry and Save and exit; retrying uses the
 same game/session and preserves completed decisions.
 
-For QwenCloud Token Plan, choose Qwen and set the model to `qwen3.8-max` and Base
-URL to `https://token-plan.maas.qwencloudapi.com/compatible-mode/v1`. Use the Key
-issued for that endpoint. Leave Extra body empty to preserve the model's default
-deep thinking; platform `LLM_EXTRA_BODY` is not inherited by BYOK games. Reasoning
-context is returned to the provider only for validation retries within a request,
-and is never added to saves, decision debug, or UI.
+Leave **Extra body JSON** empty to use the model's default thinking settings.
+BYOK games read this field from the user's configuration. The provider's
+separate reasoning context stays within the current request for validation retries.
 
 References: [QwenCloud thinking](https://docs.qwencloud.com/developer-guides/text-generation/thinking),
 [Vercel Fluid compute](https://vercel.com/docs/fluid-compute),

@@ -1,14 +1,18 @@
 import { PGlite } from "@electric-sql/pglite";
 import { readFileSync, readdirSync } from "node:fs";
-import { beforeAll, afterAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { savedGame } from "../active-game.test-helpers";
-import type { ActiveGameEnvelope, ActiveGameSnapshot } from "../active-game";
+import { beforeAll, afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { savedGame } from "../active-game/test-helpers";
+import type { ActiveGameEnvelope, ActiveGameSnapshot } from "../active-game/snapshot";
 import { runGame } from "../ai/orchestrator";
 import { createMockAiClient } from "../ai/mock";
 import { createRng } from "../game";
 
-const mocked = vi.hoisted(() => ({ user: "", rpc: vi.fn() }));
+const mocked = vi.hoisted(() => ({ user: "", rpc: vi.fn(), synthesize: vi.fn() }));
 vi.mock("./route", () => ({ createSupabaseAdminClient: () => ({ rpc: mocked.rpc }) }));
+vi.mock("@/lib/tts/dashscope", () => ({
+  readTtsConfig: () => ({ apiKey: "test-key", endpoint: "wss://example.test" }),
+  synthesizeSpeech: mocked.synthesize,
+}));
 vi.mock("./auth", () => ({
   AuthError: class extends Error {},
   requireAuthenticatedUser: async () => {
@@ -19,6 +23,8 @@ vi.mock("./auth", () => ({
 import { GET, PUT, DELETE } from "@/app/api/active-game/route";
 import { POST as resumeRoute } from "@/app/api/active-game/resume/route";
 import { POST as finishRoute } from "@/app/api/active-game/finish/route";
+import { POST as voiceRoute } from "@/app/api/tts/route";
+import { POST as startRoute } from "@/app/api/game-sessions/route";
 import { startActiveGame, verifyActiveGameRequest, authorizeActiveGameAiCall, finishActiveGameFromReviewRequest } from "./active-games";
 
 let db: PGlite;
@@ -47,7 +53,12 @@ beforeAll(async () => {
   const migrations = new URL("../../../supabase/migrations/", import.meta.url);
   for (const file of readdirSync(migrations).filter(f => f.endsWith(".sql")).sort()) await db.exec(readFileSync(new URL(file, migrations), "utf8"));
   mocked.rpc.mockImplementation(async (_name, args) => {
-    try { return { data: await command(args.p_operation, args.p_payload, args.p_user_id), error: null }; }
+    try {
+      const data = _name === "reserve_tts_quota"
+        ? await reserveVoice(args.p_user_id, args.p_characters)
+        : await command(args.p_operation, args.p_payload, args.p_user_id);
+      return { data, error: null };
+    }
     catch (error) { return { data: null, error: { message: (error as Error).message, code: "P0001" } }; }
   });
 }, 30000);
@@ -55,6 +66,205 @@ afterAll(async () => { await db?.close(); });
 beforeEach(async () => {
   user = crypto.randomUUID(); mocked.user = user;
   await db.query("insert into auth.users(id) values ($1)", [user]);
+});
+
+function reserveVoice(owner: string, characters: number) {
+  return db.transaction(async (tx) => {
+    await tx.exec("set local role service_role");
+    const response = await tx.query<{ allowed: boolean }>(
+      "select public.reserve_tts_quota($1, $2) as allowed", [owner, characters],
+    );
+    return response.rows[0]!.allowed;
+  });
+}
+
+describe("Watcha paid game starts", () => {
+  const makeStart = () => ({ snapshot: { ...savedGame(), aiMode: "remote" as const }, writerId: crypto.randomUUID() });
+  const successfulCharge = () => Response.json({ consumed: 1, entitlement: { type: "quota", remaining: 4 } });
+  const sessionCount = async () => (await db.query<{ count: number }>(
+    "select count(*)::int as count from public.game_sessions where user_id=$1", [user],
+  )).rows[0]!.count;
+
+  beforeEach(async () => {
+    vi.stubEnv("WATCHA_PAY_API_KEY", "test-key");
+    vi.stubEnv("WATCHA_PAY_ENTITLEMENT_ID", "ent_test");
+    await db.query("update public.user_credits set games_remaining=0 where user_id=$1", [user]);
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it("uses local credits first and leaves mock and BYOK games outside paid quota", async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    await db.query("update public.user_credits set games_remaining=1 where user_id=$1", [user]);
+    const start = makeStart();
+    const first = await startActiveGame(user, start);
+    expect(first?.snapshot.gameSessionId).toBeTruthy();
+    await command("abandon", { gameId: start.snapshot.gameId, takeover: true });
+    const byok = makeStart();
+    const custom = await startActiveGame(user, { ...byok, snapshot: { ...byok.snapshot, model: { provider: "openai", model: "my-model" } } });
+    expect(custom?.snapshot.gameSessionId).toBeTruthy();
+    await command("abandon", { gameId: byok.snapshot.gameId, takeover: true });
+    const mock = await startActiveGame(user, { snapshot: savedGame(), writerId: crypto.randomUUID() });
+    expect(mock?.snapshot.gameSessionId).toBeNull();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("serializes new starts and retries across tabs, then resumes the paid session", async () => {
+    const started = Promise.withResolvers<void>();
+    const provider = Promise.withResolvers<Response>();
+    const fetchMock = vi.fn(() => { started.resolve(); return provider.promise; });
+    vi.stubGlobal("fetch", fetchMock);
+    const start = makeStart();
+    const gameId = start.snapshot.gameId;
+    const inFlight = startRoute(request("POST", start));
+    await Promise.race([started.promise, inFlight.then(() => { throw new Error("Start returned before contacting Watcha"); })]);
+    try {
+      const [duplicate, otherGame, otherTab, abandon, summary] = await Promise.all([
+        startRoute(request("POST", start)),
+        startRoute(request("POST", makeStart())),
+        resumeRoute(request("POST", { gameId, writerId: crypto.randomUUID() })),
+        DELETE(request("DELETE", { gameId, takeover: true })),
+        GET(request("GET")),
+      ]);
+      expect(duplicate.status).toBe(503);
+      expect(duplicate.headers.has("retry-after")).toBe(true);
+      expect(otherGame.status).toBe(409);
+      expect(otherTab.status).toBe(503);
+      expect(abandon.status).toBe(409);
+      const status = await summary.json();
+      expect(status).toMatchObject({ summary: { gameId, chargePending: true, occupied: false } });
+      expect(JSON.stringify(status)).not.toMatch(/idempotencyKey|entitlementId|rngState/);
+      expect(await sessionCount()).toBe(0);
+    } finally {
+      provider.resolve(successfulCharge());
+    }
+    const first = await inFlight;
+    expect(first.status).toBe(200);
+    const envelope = await first.json();
+    const duplicate = await startRoute(request("POST", start));
+    expect((await duplicate.json()).snapshot.gameSessionId).toBe(envelope.snapshot.gameSessionId);
+    const resumed = await resumeRoute(request("POST", { gameId, writerId: crypto.randomUUID(), takeover: true }));
+    expect((await resumed.json()).snapshot.gameSessionId).toBe(envelope.snapshot.gameSessionId);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(await sessionCount()).toBe(1);
+  });
+
+  it("clears an unpaid start after definitive quota exhaustion", async () => {
+    const fetchMock = vi.fn().mockResolvedValueOnce(Response.json({ error: { code: "insufficient_quota" } }, { status: 409 }));
+    vi.stubGlobal("fetch", fetchMock);
+    const start = makeStart();
+    const result = await startRoute(request("POST", start));
+    expect(result.status).toBe(402);
+    expect(await result.json()).toEqual({ code: "NO_GAME_CREDITS" });
+    expect(await (await GET(request("GET"))).json()).toEqual({ summary: null });
+    expect(await sessionCount()).toBe(0);
+    expect((await startRoute(request("POST", start))).status).toBe(402);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    fetchMock.mockResolvedValueOnce(successfulCharge());
+    expect((await startRoute(request("POST", makeStart()))).status).toBe(200);
+    expect(JSON.parse(fetchMock.mock.calls[0]![1].body).idempotency_key).not.toBe(JSON.parse(fetchMock.mock.calls[1]![1].body).idempotency_key);
+  });
+
+  it.each(["uncertain provider result", "database failure after consume"])("retries the original key after %s", async failure => {
+    const start = makeStart();
+    const gameId = start.snapshot.gameId;
+    const chargedKeys = new Set<string>();
+    let remaining = 5;
+    const fetchMock = vi.fn(async (_url: string, options: RequestInit) => {
+      const sent = JSON.parse(String(options.body));
+      expect(sent).toMatchObject({ amount: 1, user_id: user, entitlement_id: "ent_test", idempotency_key: expect.any(String) });
+      const first = chargedKeys.size === 0;
+      if (!chargedKeys.has(sent.idempotency_key)) {
+        chargedKeys.add(sent.idempotency_key);
+        remaining -= sent.amount;
+      }
+      if (first && failure === "uncertain provider result") throw new Error("request timed out");
+      if (first && failure === "database failure after consume") {
+        await db.query("update public.game_start_requests set watcha_ai_call_limit=0 where user_id=$1", [user]);
+      }
+      return Response.json({ consumed: 1, entitlement: { type: "quota", remaining } });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    expect((await startRoute(request("POST", start))).status).toBe(503);
+    expect(remaining).toBe(4);
+    expect(await sessionCount()).toBe(0);
+    const state = await (await GET(request("GET"))).json();
+    expect(state.summary).toMatchObject({ gameId, chargePending: true });
+    await db.query("update public.game_start_requests set watcha_claim_until=now()-interval '1 second', watcha_ai_call_limit=250 where user_id=$1", [user]);
+    const retried = await resumeRoute(request("POST", { gameId, writerId: crypto.randomUUID() }));
+    expect(retried.status).toBe(200);
+    expect((await retried.json()).snapshot.gameId).toBe(gameId);
+    expect(await sessionCount()).toBe(1);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(remaining).toBe(4);
+  });
+});
+
+describe("authenticated speech synthesis", () => {
+  it("reads only the latest saved public AI speech and leaves game credits alone", async () => {
+    vi.stubEnv("NEXT_PUBLIC_REQUIRE_AUTH", "true");
+    mocked.synthesize.mockReset().mockResolvedValue(new Uint8Array([1, 2]));
+    try {
+      const first = (await startActiveGame(user, { snapshot: savedGame(42, 0), writerId: crypto.randomUUID() }))!;
+      const handle = { ...first.handle, revision: 1 };
+      const publicText = "I'd put Seats 2 and 4 on this team.";
+      const aiSpeech = { seq: 0, playerId: 1, phase: "TEAM_BUILDING" as const, missionIndex: 0, attempt: 0, content: publicText };
+      const privateReasoning = "Private plan for the next round";
+      const snapshot = {
+        ...first.snapshot,
+        checkpoint: { state: { ...first.snapshot.checkpoint.state, speeches: [aiSpeech] }, batch: null },
+        decisions: [{
+          playerId: 1, kind: "TEAM_PROPOSAL", phase: "TEAM_BUILDING", missionIndex: 0,
+          action: { type: "PROPOSE_TEAM", playerId: 1, team: [1, 3], statement: publicText },
+          result: { fallback: false, payload: { reasoning: privateReasoning, team: [1, 3], statement: publicText } },
+          rescued: false, auto: false, latencyMs: 0,
+        }],
+      };
+      expect((await PUT(request("PUT", { handle, snapshot }))).status).toBe(200);
+      expect((await voiceRoute(request("POST", { handle, seq: 0, text: privateReasoning }))).status).toBe(400);
+      const response = await voiceRoute(request("POST", { handle, seq: 0 }));
+      expect(response.status).toBe(200);
+      expect(response.headers.get("content-type")).toBe("audio/mpeg");
+      expect(mocked.synthesize.mock.calls[0]?.slice(1, 3)).toEqual([publicText, 1]);
+      expect((await db.query("select games_remaining from public.user_credits where user_id=$1", [user])).rows).toEqual([{ games_remaining: 1 }]);
+
+      const nextHandle = { ...handle, revision: 2 };
+      const humanSpeech = { ...aiSpeech, seq: 1, playerId: 0, content: "Human turn" };
+      snapshot.checkpoint.state.speeches.push(humanSpeech);
+      expect((await PUT(request("PUT", { handle: nextHandle, snapshot }))).status).toBe(200);
+      for (const seq of [0, 1]) expect((await voiceRoute(request("POST", { handle: nextHandle, seq }))).status).toBe(409);
+      await command("resume", { gameId: handle.gameId, writerId: crypto.randomUUID(), takeover: true });
+      expect((await voiceRoute(request("POST", { handle, seq: 0 }))).status).toBe(409);
+      expect(mocked.synthesize).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it("reserves the call and character budgets atomically, and resets on a new UTC day", async () => {
+    await db.query(`insert into public.tts_usage values ($1, (now() at time zone 'UTC')::date, 199, 49990)`, [user]);
+    const competing = await Promise.all([reserveVoice(user, 10), reserveVoice(user, 10), reserveVoice(user, 10)]);
+    expect(competing.filter(Boolean)).toHaveLength(1);
+    expect(await reserveVoice(user, 1)).toBe(false);
+
+    await db.query("update public.tts_usage set calls=1 where user_id=$1", [user]);
+    expect(await reserveVoice(user, 1)).toBe(false);
+    await db.query("update public.tts_usage set usage_day=usage_day-1 where user_id=$1", [user]);
+    expect(await reserveVoice(user, 10)).toBe(true);
+    expect((await db.query("select calls,characters from public.tts_usage where user_id=$1", [user])).rows)
+      .toEqual([{ calls: 1, characters: 10 }]);
+    await expect(db.transaction(async (tx) => {
+      await tx.exec("set local role authenticated");
+      await tx.query("select public.reserve_tts_quota($1, 10)", [user]);
+    })).rejects.toThrow("permission denied");
+  });
 });
 
 describe("active game SQL and authenticated routes", () => {

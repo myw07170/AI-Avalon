@@ -796,11 +796,12 @@ describe("好人不能投失败票，说三遍", () => {
 describe("发言长度", () => {
   const state = build(TEN, { phase: "TEAM_BUILDING", currentLeaderId: 3 });
 
-  it("两个要产出自由文本的 kind 都写了长度要求", () => {
-    for (const kind of ["TEAM_PROPOSAL", "SPEECH"] as const) {
-      const body = sectionsOf(promptFor(state, 3, kind)).get("本次决策") ?? "";
-      expect(body, kind).toContain("2-5 句");
-    }
+  it.each([
+    ["TEAM_PROPOSAL", "2-3 句", "2-3 sentences"],
+    ["SPEECH", "1-3 句", "1-3 sentences"],
+  ] as const)("为 %s 提供本回合的中英文句数要求", (kind, zh, en) => {
+    expect(promptFor(state, 3, kind, "zh")).toContain(zh);
+    expect(promptFor(state, 3, kind, "en")).toContain(en);
   });
 
   it("整个 prompt 里不出现任何字数区间", () => {
@@ -1140,7 +1141,7 @@ describe("英文语料", () => {
   });
 
   /**
-   * 【与中文那条同源】speechLength 与 reasoningLength 刻意写句子数不写字数：
+   * 【与中文那条同源】发言和 reasoning 刻意写句子数不写字数：
    * 卡字数换来的是模型给出 40 或 300，而这类非致命违规会推高 fallback 率。
    * 英文语料里同样不许出现字数区间。
    */
