@@ -3,15 +3,12 @@
 /**
  * 时间轴的三个零件：分组分隔线、发言气泡、组队投票卡。
  *
- * 【为什么抽出来】两处要画同一批东西——对局中的 `SpeechFeed`（直播，最新一条带
- * 打字机）和终局的复盘回放（静态，每条发言底下还挂着心证）。抄一份必然分叉：
+ * 【为什么抽出来】对局中的 `SpeechFeed` 和终局复盘画同一批公开发言和投票卡。
+ * 终局复盘还会在发言下展示心证。抄一份必然分叉：
  * 下次改投票卡的配色只会改到其中一处，而两边长得不一样这件事没有任何测试会报。
  *
  * 【纯展示，只吃 props】本文件不读任何 atom、不认识 `GameState`。
  * `leak.test.ts` 的三条源码断言因此一个字都不用改。
- *
- * 【打字机不在这里】那是"直播"独有的：复盘一进来就该是全文。`SpeechBubble`
- * 的 `content` 与 `entry.content` 分开传，正是为了让调用方决定显示到第几个字。
  */
 import type { Messages } from "@/i18n/messages";
 import { useMessages } from "@/i18n/useMessages";
@@ -32,18 +29,7 @@ export function GroupDivider({ label }: { label: string }) {
   );
 }
 
-/**
- * 一条发言。
- *
- * `content` 单独传：直播时它是打字机打到一半的前缀，复盘时它就是 `entry.content`。
- */
-export function SpeechBubble({
-  entry,
-  content,
-}: {
-  entry: FeedEntry;
-  content: string;
-}) {
+export function SpeechBubble({ entry }: { entry: FeedEntry }) {
   const msg = useMessages();
   // 普通讨论不加标，队长的选人说明单独标出。
   const tag = entry.kind === "speech" ? undefined : msg.feed.kind[entry.kind];
@@ -81,7 +67,7 @@ export function SpeechBubble({
         ) : (
           // 换行保留：模型偶尔会分段
           <p className="mt-1 whitespace-pre-wrap break-words text-sm leading-relaxed text-vellum">
-            {content}
+            {entry.content}
           </p>
         )}
       </div>

@@ -3,12 +3,14 @@
 import { useCallback, useEffect, useState } from "react";
 import { useAtomValue, useSetAtom } from "jotai";
 import * as Dialog from "@radix-ui/react-dialog";
-import { Menu, X, LogOut, RotateCcw } from "lucide-react";
+import { Menu, X, LogOut, RotateCcw, Volume2, VolumeX } from "lucide-react";
 import { LocaleGate } from "@/i18n/LocaleGate";
 import { useMessages } from "@/i18n/useMessages";
 import { isClientAuthRequired } from "@/lib/supabase/config";
-import { isSpectatingAtom, restartGameAtom, runStatusAtom, saveAndExitAtom } from "@/store/game";
+import { hydrateVoiceAtom, isSpectatingAtom, restartGameAtom, runStatusAtom, saveAndExitAtom, toggleVoiceAtom, voiceEnabledAtom } from "@/store/game";
 import { AiCallError } from "@/components/actions/AiCallError";
+import { ActionPanel } from "@/components/actions/ActionPanel";
+import { cn } from "@/lib/utils";
 import { AppHeader } from "./AppHeader";
 import { GameOverPanel } from "@/components/review/GameOverPanel";
 import { InGameLayout } from "@/components/table/InGameLayout";
@@ -37,12 +39,23 @@ function Screen() {
   const spectating = useAtomValue(isSpectatingAtom);
   const reset = useSetAtom(restartGameAtom);
   const saveExit = useSetAtom(saveAndExitAtom);
+  const voiceEnabled = useAtomValue(voiceEnabledAtom);
+  const hydrateVoice = useSetAtom(hydrateVoiceAtom);
+  const toggleVoice = useSetAtom(toggleVoiceAtom);
   const msg = useMessages();
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [lobbyEntered, setLobbyEntered] = useState(false);
   const [setupDraft, setSetupDraft] = useState<SetupDraft>(() => defaultDraft());
   const lobby = status === "idle" || status === "error";
   const playing = status === "ready" || status === "running" || status === "interrupted";
+  const screen = lobby ? "lobby" : status === "interrupted" ? "running" : status;
+
+  useEffect(() => {
+    window.scrollTo({ top: 0, behavior: "instant" });
+  }, [screen]);
+
+  useEffect(() => { hydrateVoice(); }, [hydrateVoice]);
 
   useEffect(() => {
     const timer = window.setTimeout(() => setSidebarCollapsed(readSavedAccountSidebarCollapsed(window.localStorage)), 0);
@@ -67,9 +80,16 @@ function Screen() {
   switch (status) {
     case "idle":
     case "error":
-      content = <div className={sidebarCollapsed
-        ? "grid min-w-0 w-full flex-1 lg:grid-cols-[4.5rem_minmax(0,1fr)]"
-        : "grid min-w-0 w-full flex-1 lg:grid-cols-[17rem_minmax(0,1fr)]"}>
+      content = <div
+        className={cn(
+          "grid min-w-0 w-full flex-1",
+          sidebarCollapsed ? "lg:grid-cols-[4.5rem_minmax(0,1fr)]" : "lg:grid-cols-[17rem_minmax(0,1fr)]",
+          !lobbyEntered && "lobby-first-visit",
+        )}
+        onAnimationEnd={(event) => {
+          if (event.animationName === "table-arrive") setLobbyEntered(true);
+        }}
+      >
         <div className="hidden min-w-0 lg:block"><Sidebar {...sidebarProps} collapsed={sidebarCollapsed} onToggleCollapsed={toggleSidebarCollapsed} /></div>
         <SetupScreen draft={setupDraft} onDraftChange={setSetupDraft} />
       </div>;
@@ -83,6 +103,10 @@ function Screen() {
   return <Dialog.Root open={menuOpen && lobby} onOpenChange={setMenuOpen}>
     <AppHeader leading={lobby && <Dialog.Trigger asChild><button type="button" className="ui-button px-2.5 lg:hidden" aria-label={msg.ui.menu}><Menu className="size-5" aria-hidden /></button></Dialog.Trigger>}
       actions={playing && <>
+        <button type="button" onClick={() => toggleVoice()} className="ui-button" aria-label={msg.voice.toggle} aria-pressed={voiceEnabled} title={msg.voice.toggle}>
+          {voiceEnabled ? <Volume2 className="size-4 text-brass" aria-hidden /> : <VolumeX className="size-4" aria-hidden />}
+          <span className="hidden md:inline">{msg.voice.toggle}</span>
+        </button>
         {(status === "running" || status === "interrupted") && !spectating && <button type="button" onClick={() => reset()} className="ui-button" aria-label={msg.shell.restart}><RotateCcw className="size-4" aria-hidden /><span className="hidden sm:inline">{msg.shell.restart}</span></button>}
         <button type="button" onClick={() => void saveExit()} className="ui-button" aria-label={msg.recovery.saveExit}><LogOut className="size-4" aria-hidden /><span className="hidden sm:inline">{msg.recovery.saveExit}</span></button>
       </>} />
@@ -101,25 +125,22 @@ function Screen() {
   </Dialog.Root>;
 }
 
-/** 对局中。圆桌与右下操作台共享组队草稿，其余人类操作也统一从右栏进入。 */
+/** 圆桌和回合操作区共享组队与刺杀草稿。 */
 function Table() {
   return (
     <TeamDraftProvider>
       <AssassinationDraftProvider>
         <InGameLayout
-          overview={
-            <>
-              <SeatTable />
-              <MissionTrack />
-              <VoteMatrix />
-            </>
-          }
-          conversation={<SpeechFeed enableActions />}
+          table={<SeatTable />}
+          missions={<MissionTrack />}
+          conversation={<SpeechFeed />}
           controls={
             <>
+              <ActionPanel />
               <AiCallError />
             </>
           }
+          history={<VoteMatrix />}
         />
       </AssassinationDraftProvider>
     </TeamDraftProvider>

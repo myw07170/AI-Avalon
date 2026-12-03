@@ -16,7 +16,7 @@ const OUTCOME_CLASS: Record<MissionOutcome, string> = {
   success: "border-loyal bg-loyal-soft text-loyal",
   fail: "border-mordred bg-mordred-soft text-mordred",
   current: "border-brass bg-brass-soft text-vellum",
-  upcoming: "border-ink-line bg-ink-raised text-muted",
+  upcoming: "text-muted",
 };
 
 export function MissionTrack({ view: explicitView }: { view?: AnyView } = {}) {
@@ -70,11 +70,11 @@ function MissionNodeCell({ node }: { node: MissionNode }) {
       )}
       className={cn(
         // px-1：360px 屏上每格只有约 59px，不给水平内边距文字会顶到边框上
-        "flex-1 rounded-lg border px-1 py-2.5 text-center transition-colors",
+        "mission-cell min-w-0 flex-1 px-1 py-2.5 text-center transition-colors",
         OUTCOME_CLASS[node.outcome],
       )}
     >
-      <p aria-hidden className="text-[10px] tracking-widest">
+      <p aria-hidden className="text-[11px] tracking-[var(--track-1)]">
         {node.label}
       </p>
       <p aria-hidden className="tabular mt-0.5 text-xl leading-none">
@@ -84,7 +84,7 @@ function MissionNodeCell({ node }: { node: MissionNode }) {
       {/* 【不能给固定高度】原来是 h-3（硬 12px）。窄屏上「失败 · 2 败」放不下
           会在中文字符间折行，第二行直接画到下面的兄弟节点上（没有 overflow-hidden）。
           min-h-3 保住五个节点的基线对齐，同时允许它长高 */}
-      <p aria-hidden className="mt-1 min-h-3 text-[10px] leading-tight">
+      <p aria-hidden className="mt-1 min-h-3 text-[11px] leading-tight">
         {node.detail ?? ""}
       </p>
     </li>

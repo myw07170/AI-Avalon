@@ -7,9 +7,9 @@
  * 【为什么不复用 GameShell 里的 Table 再加几个 if】两种形态仍各自组合内容，避免
  * 在同一段 JSX 里堆观战条件；只复用没有游戏语义的 InGameLayout 空间骨架。
  */
-import { useAtomValue, useSetAtom } from "jotai";
+import { useSetAtom } from "jotai";
 import { useMessages } from "@/i18n/useMessages";
-import { pausedAtom, restartGameAtom } from "@/store/game";
+import { restartGameAtom } from "@/store/game";
 import { AiCallError } from "@/components/actions/AiCallError";
 import { IdentityDeck } from "./IdentityDeck";
 import { InGameLayout } from "@/components/table/InGameLayout";
@@ -21,40 +21,26 @@ import { SpeechFeed } from "@/components/timeline/SpeechFeed";
 import { VoteMatrix } from "@/components/timeline/VoteMatrix";
 
 export function SpectatorTable() {
-  const paused = useAtomValue(pausedAtom);
   const reset = useSetAtom(restartGameAtom);
   const msg = useMessages();
 
   return (
     <InGameLayout
-      overview={
-        <>
-          <SeatTable />
-
-          <MissionTrack />
-          <VoteMatrix />
-
-          <p className="text-xs font-medium text-muted">
-            <span className="-mr-[var(--track-3)]">
-              {paused ? msg.spectator.paused : msg.spectator.badge}
-            </span>
-          </p>
-
-          <IdentityDeck />
-        </>
-      }
+      table={<SeatTable />}
+      toolbar={<SpectatorBar />}
+      missions={<MissionTrack />}
       conversation={<SpeechFeed />}
-      controls={
+      controls={<AiCallError />}
+      history={
         <>
-          <SpectatorBar />
+          <IdentityDeck />
+          <VoteMatrix />
           <MindPanel />
-
-          <AiCallError />
 
           <button
             type="button"
             onClick={() => reset()}
-            className="rounded-lg border border-ink-line bg-ink-raised min-h-11 px-6 py-2.5 text-sm text-muted transition-colors hover:border-muted hover:text-vellum"
+            className="ui-button"
           >
             {msg.spectator.exit}
           </button>

@@ -66,6 +66,8 @@ Remove-Item Env:LLM_REAL_GAME
 
 Do not enable this switch in the default test script or in unbudgeted CI jobs. Generated transcripts live under the ignored `transcripts/` directory and may contain real model output; review them before sharing.
 
+For speech-length comparisons, keep the provider configuration and `LLM_REAL_GAME_LOCALE` fixed and set `LLM_REAL_GAME_SEED` to the same integer for both runs. The test reports the median and P90 character counts, clipping rate, and schema fallback rate for discussion and team proposals.
+
 ## Pull requests
 
 Keep each change focused and explain the behavior being protected, especially for engine or visibility changes. A pull request should:

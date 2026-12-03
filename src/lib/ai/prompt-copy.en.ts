@@ -65,14 +65,6 @@ export const enPrompt: PromptCopy = {
   } as Record<Role, string>,
 
   /**
-   * 【与中文那条同源：给句子数，不给字数】英文模型对 word count 的服从性同样很差，
-   * 卡 "80-150 words" 换来的是 40 或 300，而这类非致命违规会推高 fallback 率、
-   * 污染"fallback 超过 5% 说明 prompt 或 schema 有问题"这条判据。
-   */
-  speechLength:
-    "Usually 2-5 sentences; one sentence is fine if you are only registering a position or answering a direct question. You do not have to cover everyone, and you do not have to sound polished — just say what you would actually say at the table right now.",
-
-  /**
    * 【八条一条不少】对应中文那份的八条，逐条同源：
    * 公开性 / 禁自曝 / 反例开头 / 允许伪装 / 只说自己那段 / 禁场外话术 / 禁编造 / 立场连贯。
    *
@@ -234,18 +226,20 @@ export const enPrompt: PromptCopy = {
       reviewHistory: (historyRef: string) =>
         `Before you pick, go back through ${historyRef}: what each mission returned, and who was on each team. ` +
         "Who has ridden together on a team that produced fails is the only hard evidence you have.",
-      statement: (speechLength: string) =>
-        `Also give a public statement explaining the pick. ${speechLength}`,
+      statement:
+        "Give your public team explanation (statement) in 2-3 sentences. Open with why you picked this team, then explain the most important trade-off. " +
+        "On a repeat proposal for this mission, focus on what changed in the team or which new evidence shaped the pick. Keep your own voice within this length.",
       statementIsSpeech:
-        "**That statement is your speech for this proposal discussion**, and it goes public immediately. " +
-        "The discussion will not come back to you, so say everything you want to say now.",
+        "**That statement is your speech for this proposal discussion**, and it goes public immediately. The discussion starts with the next speaker.",
     },
 
     speech: {
       proposal:
         "This is the proposal discussion and it is your turn. The team is on the table and voting has not started — what you say will move other people's votes. " +
-        "**Whatever you have worked out from the mission results, you have to say it out loud** — nobody else will infer your reasoning for you.",
-      requirement: (speechLength: string) => `Length: ${speechLength}`,
+        "If a mission result supports your position, mention the most relevant detail.",
+      requirement:
+        "Speak in 1-3 sentences. Open with your position, reservation, or most important question. Give one key reason. One sentence is enough if you have nothing new to add. " +
+        "On a repeat proposal for this mission, focus on changes in the team or new evidence. Keep your own voice within this length.",
       freedom:
         "You can be candid, vague, probing, combative, herd the table, shield someone, or hold your judgement for now.",
     },

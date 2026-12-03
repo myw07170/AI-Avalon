@@ -484,6 +484,16 @@ export const zh = {
   },
 
   /** speech-feed-model.ts */
+  voice: {
+    toggle: "AI 语音",
+    skip: "跳过朗读",
+    loading: "正在准备语音",
+    playing: "正在朗读",
+    paused: "朗读已暂停",
+    unavailable: "语音不可用",
+    speaker: (name: string) => `${name} 正在发言`,
+  },
+
   feed: {
     groupProposal: (round: number, attempt: number) =>
       `第 ${round} 轮 · 第 ${attempt} 次组队`,
@@ -820,13 +830,13 @@ export const zh = {
     spectate: "开始观战",
     starting: "开局中…",
     startRemoteFailed: "无法创建远程模型对局",
-    seatAriaSelf: (id: number) => `你的座位，${toDisplaySeatNumber(id)} 号`,
+    seatAriaSelf: (id: number) => `${toDisplaySeatNumber(id)} 号座位，已选`,
     seatAria: (id: number) => `${toDisplaySeatNumber(id)} 号座位`,
     goodCount: (n: number) => `好人 ${n}`,
     evilCount: (n: number) => `坏人 ${n}`,
-    seatHintIdle: "点击任意座位落座，或者直接开始观战",
+    seatHintIdle: "选择一个座位参与，或直接开始观战",
     seatHintSeated: (id: number) =>
-      `点击落座 · 你坐 ${toDisplaySeatNumber(id)} 号 · 再点一次起身`,
+      `已选 ${toDisplaySeatNumber(id)} 号座位 · 再点可取消`,
     missionsNote: "数字是该轮出任务的人数。",
     doubleFailNote: "带 ✳ 的那轮要 2 张失败票才算失败。",
   },

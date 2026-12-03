@@ -11,7 +11,7 @@
  * 什么时候把身份亮出来该由玩家决定——所以还能再点一次盖回去。
  */
 import { useState } from "react";
-import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { motion, useReducedMotion } from "framer-motion";
 import { useAtomValue, useSetAtom } from "jotai";
 import { useMessages } from "@/i18n/useMessages";
 import { cn } from "@/lib/utils";
@@ -61,31 +61,27 @@ export function RoleCard() {
         brief={brief}
       />
 
-      <AnimatePresence>
-        {flipped && (
-          <motion.div
-            key="revealed"
-            initial={reduced ? false : { y: 12 }}
-            animate={{ y: 0 }}
-            exit={{ y: reduced ? 0 : 8 }}
-            transition={{ duration: reduced ? 0 : 0.28 }}
-            className="flex w-full flex-col items-center gap-6"
-          >
-            <RoleKnowledge view={view} brief={brief} avatarSeed={avatarSeed} />
+      {flipped && (
+        <motion.div
+          initial={reduced ? false : { opacity: 0, y: 6 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: reduced ? 0 : 0.24, ease: "easeOut" }}
+          className="flex w-full flex-col items-center gap-5"
+        >
+          <RoleKnowledge view={view} brief={brief} avatarSeed={avatarSeed} />
 
-            <div className="flex w-full max-w-sm flex-col items-center gap-3">
-              <button
-                type="button"
-                onClick={() => startRun()}
-                className="w-full rounded-lg ui-button-primary px-6 py-3.5 font-display text-lg tracking-[var(--track-3)] transition-colors"
-              >
-                <span className="-mr-[var(--track-3)]">{msg.role.start}</span>
-              </button>
-              <SecondaryButton onClick={() => reset()}>{msg.shell.restart}</SecondaryButton>
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+          <div className="flex w-full max-w-sm flex-col items-center gap-3">
+            <button
+              type="button"
+              onClick={() => startRun()}
+              className="ui-button ui-button-primary w-full px-6 py-3 font-display text-lg tracking-[var(--track-2)]"
+            >
+              <span className="-mr-[var(--track-2)]">{msg.role.start}</span>
+            </button>
+            <SecondaryButton onClick={() => reset()}>{msg.shell.restart}</SecondaryButton>
+          </div>
+        </motion.div>
+      )}
     </Screen>
   );
 }
@@ -127,24 +123,23 @@ function RoleFlipCard({ flipped, reduced, onToggle, brief }: RoleFlipCardProps) 
         <div
           className={cn(
             "flex size-full flex-col overflow-hidden rounded-xl border-2 bg-ink-raised text-center",
-            isEvil ? "border-mordred-line" : "border-loyal-line",
+            !flipped ? "border-ink-line" : isEvil ? "border-mordred-line" : "border-loyal-line",
           )}
         >
-          {flipped && <RoleArtwork role={brief.role} className="min-h-0 flex-1" />}
-          <div className="flex shrink-0 flex-col items-center gap-2 border-t border-ink-line bg-ink-raised px-5 py-4">
-          <p
-            className={cn(
-              "whitespace-nowrap font-display text-xs tracking-[var(--track-3)]",
-              isEvil ? "text-mordred" : "text-loyal",
-            )}
-          >
-            <span className="-mr-[var(--track-3)]">{brief.teamLabel}</span>
-          </p>
-          <h2 className="-mr-[var(--track-1)] font-display text-3xl tracking-[var(--track-1)]">
-            {brief.label}
-          </h2>
-          <p className="text-sm leading-relaxed text-muted">{brief.ability}</p>
-          </div>
+          {flipped && (
+            <>
+              <RoleArtwork role={brief.role} className="min-h-0 flex-1" />
+              <div className="flex shrink-0 flex-col items-center gap-2 border-t border-ink-line bg-ink-raised px-5 py-4">
+                <p className={cn("whitespace-nowrap font-display text-xs tracking-[var(--track-3)]", isEvil ? "text-mordred" : "text-loyal")}>
+                  <span className="-mr-[var(--track-3)]">{brief.teamLabel}</span>
+                </p>
+                <h2 className="-mr-[var(--track-1)] font-display text-3xl tracking-[var(--track-1)]">
+                  {brief.label}
+                </h2>
+                <p className="text-sm leading-relaxed text-muted">{brief.ability}</p>
+              </div>
+            </>
+          )}
         </div>
       }
     />
@@ -174,7 +169,7 @@ function SecondaryButton({
     <button
       type="button"
       onClick={onClick}
-      className="rounded-lg border border-ink-line bg-ink-raised min-h-11 px-6 py-2.5 text-sm text-muted transition-colors hover:border-muted hover:text-vellum"
+      className="ui-button"
     >
       {children}
     </button>

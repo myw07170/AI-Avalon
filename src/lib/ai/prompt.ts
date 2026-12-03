@@ -373,7 +373,7 @@ function decisionSection(req: AnyRequest, copy: Copy): string {
           d.team.candidates(c.seatList(view.players.map((p) => p.id))),
           d.team.noDuplicate,
           d.team.reviewHistory(refTo(copy, "history")),
-          d.team.statement(c.speechLength),
+          d.team.statement,
           d.team.statementIsSpeech,
           c.publicSpeechRules,
         ].join("\n"),
@@ -386,7 +386,7 @@ function decisionSection(req: AnyRequest, copy: Copy): string {
         [
           d.speech.proposal,
           ...speakOrderLines(view, copy),
-          d.speech.requirement(c.speechLength),
+          d.speech.requirement,
           d.speech.freedom,
           c.publicSpeechRules,
         ].join("\n"),

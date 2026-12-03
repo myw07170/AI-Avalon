@@ -1,6 +1,6 @@
 /** 圆桌分别展示身份认知、队长、组队成员和行动进度。刺杀阶段隐藏参与标记以保护阵营信息。 */
 import type { Messages } from "@/i18n/messages";
-import type { AnyView, PlayerId, Role } from "@/lib/game";
+import type { AnyView, PlayerId, Role, SpeechPhase } from "@/lib/game";
 import { ROLE_TEAM } from "@/lib/game";
 import { describeRole, type SeatTone } from "./role-card-model";
 
@@ -108,9 +108,10 @@ export function describeTable(
   view: AnyView,
   msg: Messages,
   roles: Record<PlayerId, Role> | null = null,
+  speaking: { playerId: PlayerId; phase: SpeechPhase } | null = null,
 ): TableState {
   const knowledge = tonesOf(view, msg, roles);
-  const waiting = new Set(view.awaitingPlayerIds);
+  const waiting = new Set(speaking ? [speaking.playerId] : view.awaitingPlayerIds);
   const done = new Set(doneIdsOf(view));
   const team = new Set(view.proposedTeam ?? []);
 
@@ -127,8 +128,8 @@ export function describeTable(
 
   return {
     seats,
-    phaseLabel: msg.table.phase[view.phase],
-    progressLabel: progressLabelOf(view, msg),
-    statusLine: statusLineOf(view, msg),
+    phaseLabel: msg.table.phase[speaking?.phase ?? view.phase],
+    progressLabel: speaking ? null : progressLabelOf(view, msg),
+    statusLine: speaking ? msg.voice.speaker(nameOf(view, speaking.playerId, msg)) : statusLineOf(view, msg),
   };
 }

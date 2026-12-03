@@ -49,7 +49,7 @@ export function FlipCard({
         onClick={onToggle}
         aria-pressed={flipped}
         aria-label={label}
-        className="block size-full rounded-2xl"
+        className="ui-press block size-full rounded-2xl bg-transparent"
       >
         <motion.div
           style={{ transformStyle: "preserve-3d" }}

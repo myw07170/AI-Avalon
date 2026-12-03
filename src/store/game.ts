@@ -24,6 +24,7 @@ import {
   type PlayerView,
   type RngFn,
   type Role,
+  type SpeechPhase,
   type ActionProblem,
   type EngineErrorCode,
   type TeamConstraint,
@@ -46,6 +47,8 @@ import { GAME_CREDITS_CHANGED_EVENT } from "@/lib/credits/events";
 import { ActiveGamePersistence, SaveError } from "@/lib/active-game/client";
 import { InvalidActiveGameSnapshot, parseActiveGameSnapshot, type ActiveGameSnapshot, type ActiveGameSummary, type RunCheckpoint } from "@/lib/active-game/snapshot";
 import type { StatefulRng } from "@/lib/game/rng";
+import { isClientAuthRequired } from "@/lib/supabase/config";
+import { SpeechPlayer, VOICE_STORAGE_KEY } from "@/lib/tts/playback";
 
 const persistenceAtom = atom<ActiveGamePersistence | null>(null);
 const persistenceOwnerAtom = atom<string | undefined>(undefined);
@@ -136,6 +139,8 @@ export const refreshRecoveryAtom = atom(null, async (get, set) => {
 export const disposeRecoveryAtom = atom(null, (get, set) => {
   get(persistenceAtom)?.pagehide();
   set(resetGameAtom);
+  get(speechPlayerAtom)?.close();
+  set(speechPlayerAtom, null);
   set(userLlmConfigAtom, null);
   set(persistenceAtom, null);
   set(persistenceOwnerAtom, undefined);
@@ -170,6 +175,8 @@ export const resumeSavedGameAtom = atom(null, async (get, set, input: { gameId: 
   if (get(recoveryBusyAtom)) return;
   const persistence = get(persistenceAtom);
   if (!persistence) return;
+  // Resume can do network I/O before entering the game loop. Unlock from the click.
+  set(unlockVoiceAtom);
   set(recoveryBusyAtom, true);
   set(recoveryErrorCodeAtom, null);
   try {
@@ -432,8 +439,59 @@ export const pausedAtom = atom((get) => get(pauseStateAtom));
 export const togglePauseAtom = atom(null, (get, set) => {
   const paused = get(pauseStateAtom);
   set(pauseStateAtom, !paused);
+  get(speechPlayerAtom)?.setPaused(!paused);
   if (paused) get(gateAtom)?.();
   void set(persistPreferencesAtom);
+});
+
+interface ActiveSpeech {
+  gameId: string;
+  seq: number;
+  playerId: PlayerId;
+  phase: SpeechPhase;
+  status: "loading" | "playing";
+}
+
+const voicePreferenceAtom = atom(true);
+const speechPlayerAtom = atom<SpeechPlayer | null>(null);
+const speechTaskAtom = atom<{ controller: AbortController; speech: ActiveSpeech } | null>(null);
+const voiceUnavailableStateAtom = atom(false);
+
+export const voiceEnabledAtom = atom(get => get(voicePreferenceAtom));
+export const activeSpeechAtom = atom(get => get(speechTaskAtom)?.speech ?? null);
+export const voiceUnavailableAtom = atom(get => get(voiceUnavailableStateAtom));
+
+export const hydrateVoiceAtom = atom(null, (_get, set) => {
+  try {
+    set(voicePreferenceAtom, window.localStorage.getItem(VOICE_STORAGE_KEY) !== "off");
+  } catch {
+    // The in-memory preference is still available when storage is blocked.
+  }
+});
+
+const unlockVoiceAtom = atom(null, (get, set) => {
+  if (typeof window === "undefined" || !get(voicePreferenceAtom)) return;
+  const player = get(speechPlayerAtom) ?? new SpeechPlayer();
+  player.setPaused(get(pauseStateAtom));
+  player.unlock();
+  set(speechPlayerAtom, player);
+});
+
+export const skipSpeechAtom = atom(null, get => {
+  get(speechTaskAtom)?.controller.abort();
+});
+
+export const toggleVoiceAtom = atom(null, (get, set) => {
+  const enabled = !get(voicePreferenceAtom);
+  set(voicePreferenceAtom, enabled);
+  set(voiceUnavailableStateAtom, false);
+  if (enabled) set(unlockVoiceAtom);
+  else set(skipSpeechAtom);
+  try {
+    window.localStorage.setItem(VOICE_STORAGE_KEY, enabled ? "on" : "off");
+  } catch {
+    // Keep the setting for the current tab.
+  }
 });
 
 // ---------------------------------------------------------------------------
@@ -787,7 +845,10 @@ export const runGameAtom = atom(null, async (get, set) => {
   const controller = new AbortController();
   const { signal } = controller;
   set(abortAtom, controller);
+  set(unlockVoiceAtom);
   set(runStatusAtom, "running");
+  const gameId = get(activeGameIdAtom)!;
+  let speechCount = state.speeches.length;
 
   // signal 必须传下去：不传的话「重开」只是让循环下一步不再开始，
   // 在途的那次请求仍在跑，服务端也仍在向 provider 要结果（见 remote.ts 的说明）
@@ -851,11 +912,43 @@ export const runGameAtom = atom(null, async (get, set) => {
           const persistence = get(persistenceAtom);
           if (persistence?.envelope) return persistence.save(snapshotOf(get));
         },
-        onState: (next) => {
+        onState: async (next) => {
           signal.throwIfAborted();
           set(gameStateAtom, next);
+          const speech = next.speeches.length > speechCount ? next.speeches.at(-1) : null;
+          speechCount = next.speeches.length;
           const kind = lastDecisionKind;
           lastDecisionKind = null;
+          const player = speech && next.players.find(({ id }) => id === speech.playerId);
+          const speechPlayer = get(speechPlayerAtom);
+          if (speech && player && !player.isHuman && speech.content.trim() && speechPlayer
+            && get(voicePreferenceAtom) && !get(voiceUnavailableStateAtom)) {
+            const controller = new AbortController();
+            const playbackSignal = controller.signal;
+            const abortPlayback = () => controller.abort(signal.reason);
+            signal.addEventListener("abort", abortPlayback, { once: true });
+            const current: ActiveSpeech = {
+              gameId, seq: speech.seq, playerId: speech.playerId, phase: speech.phase, status: "loading",
+            };
+            set(speechTaskAtom, { controller, speech: current });
+            const cloudHandle = isClientAuthRequired ? get(persistenceAtom)?.envelope?.handle ?? null : null;
+            const completed = await speechPlayer.play({
+              gameId, seq: speech.seq, playerId: speech.playerId, text: speech.content.trim(),
+              locale: get(gameLocaleAtom), cloudHandle,
+            }, playbackSignal, () => {
+              const task = get(speechTaskAtom);
+              if (task?.controller === controller && task.speech.status !== "playing" && !playbackSignal.aborted) {
+                set(speechTaskAtom, { controller, speech: { ...current, status: "playing" } });
+              }
+            }).catch(() => false).finally(() => signal.removeEventListener("abort", abortPlayback));
+
+            if (get(speechTaskAtom)?.controller === controller) {
+              set(speechTaskAtom, null);
+              if (!playbackSignal.aborted) set(voiceUnavailableStateAtom, !completed);
+            }
+            await waitWhileGated(get, set, signal);
+            signal.throwIfAborted();
+          }
           const isIntermediateSubmission =
             (kind === "VOTE" && next.phase === "TEAM_VOTE") ||
             (kind === "MISSION_CARD" && next.phase === "MISSION_EXECUTION");
@@ -952,6 +1045,10 @@ async function saveFinishedReview(get: Getter, set: Setter): Promise<void> {
 export const resetGameAtom = atom(null, (get, set) => {
   get(abortAtom)?.abort();
   set(abortAtom, null);
+  set(skipSpeechAtom);
+  set(speechTaskAtom, null);
+  set(voiceUnavailableStateAtom, false);
+  get(speechPlayerAtom)?.setPaused(false);
   // 闸先放掉再清状态：abort 已经会 resolve 挂着的那一手，这里只是把旗子归位
   set(pauseStateAtom, false);
   set(gateAtom, null);

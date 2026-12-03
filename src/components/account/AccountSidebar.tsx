@@ -148,7 +148,7 @@ export function AccountSidebar({
         <aside
           className={cn(
             "flex min-h-0 items-center gap-2 border-b border-ink-line ui-surface px-3 py-2",
-            "transition-all duration-200 lg:sticky lg:top-[var(--app-header-height)] lg:h-[calc(100dvh-var(--app-header-height))] lg:flex-col lg:border-b-0 lg:border-r lg:py-4",
+            "transition-colors duration-200 lg:sticky lg:top-[var(--app-header-height)] lg:h-[calc(100dvh-var(--app-header-height))] lg:flex-col lg:border-b-0 lg:border-r lg:py-4",
           )}
         >
           <button
@@ -313,7 +313,7 @@ export function LocalAccountSidebar({
       <aside
         className={cn(
           "flex min-h-0 items-center gap-2 border-b border-ink-line ui-surface px-3 py-2",
-          "transition-all duration-200 lg:sticky lg:top-[var(--app-header-height)] lg:h-[calc(100dvh-var(--app-header-height))] lg:flex-col lg:border-b-0 lg:border-r lg:py-4",
+          "transition-colors duration-200 lg:sticky lg:top-[var(--app-header-height)] lg:h-[calc(100dvh-var(--app-header-height))] lg:flex-col lg:border-b-0 lg:border-r lg:py-4",
         )}
       >
         <button
@@ -577,7 +577,7 @@ function RolePreferencePicker({
           align="start"
           side={collapsed ? "right" : "bottom"}
           sideOffset={8}
-          className="z-50 w-[min(18rem,calc(100vw-1rem))] rounded-lg border border-ink-line ui-surface p-2 text-sm ui-elevation outline-none"
+          className="popover-float z-50 w-[min(18rem,calc(100vw-1rem))] rounded-lg border border-ink-line ui-surface p-2 text-sm ui-elevation outline-none"
         >
           <div
             role="radiogroup"

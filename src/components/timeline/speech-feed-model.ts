@@ -141,22 +141,3 @@ export function describeTimeline(view: AnyView, msg: Messages): TimelineItem[] {
 
   return items;
 }
-
-// ---------------------------------------------------------------------------
-// 打字机
-// ---------------------------------------------------------------------------
-
-/** 打字动画应在下一条发言出现前结束。 */
-export const TYPEWRITER_TARGET_MS = 700;
-
-/** 太长的发言不至于快到看不清，太短的也不至于慢得像卡住 */
-export const TYPEWRITER_MIN_STEP_MS = 12;
-export const TYPEWRITER_MAX_STEP_MS = 45;
-
-export function typewriterStepMs(length: number): number {
-  if (length <= 0) return TYPEWRITER_MAX_STEP_MS;
-  const raw = TYPEWRITER_TARGET_MS / length;
-  return Math.round(
-    Math.min(TYPEWRITER_MAX_STEP_MS, Math.max(TYPEWRITER_MIN_STEP_MS, raw)),
-  );
-}

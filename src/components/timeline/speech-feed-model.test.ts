@@ -13,12 +13,8 @@ import {
   type Role,
 } from "@/lib/game";
 import {
-  TYPEWRITER_MAX_STEP_MS,
-  TYPEWRITER_MIN_STEP_MS,
-  TYPEWRITER_TARGET_MS,
   describeFeed as describeFeedRaw,
   describeTimeline as describeTimelineRaw,
-  typewriterStepMs,
 } from "./speech-feed-model";
 
 /*
@@ -313,34 +309,5 @@ describe("describeTimeline", () => {
     );
     expect(empty).toBeDefined();
     expect(describeTimeline(empty!)).toEqual([]);
-  });
-});
-
-describe("打字机节奏", () => {
-  it("总时长大致恒定，短发言不至于慢得像卡住", () => {
-    expect(typewriterStepMs(20) * 20).toBeCloseTo(TYPEWRITER_TARGET_MS, -2);
-    expect(typewriterStepMs(50) * 50).toBeCloseTo(TYPEWRITER_TARGET_MS, -2);
-  });
-
-  it("每字耗时被夹在上下界之间", () => {
-    for (const len of [1, 2, 5, 20, 60, 200, 1000]) {
-      const step = typewriterStepMs(len);
-      expect(step).toBeGreaterThanOrEqual(TYPEWRITER_MIN_STEP_MS);
-      expect(step).toBeLessThanOrEqual(TYPEWRITER_MAX_STEP_MS);
-    }
-  });
-
-  it("空串不会除零", () => {
-    expect(typewriterStepMs(0)).toBe(TYPEWRITER_MAX_STEP_MS);
-    expect(typewriterStepMs(-1)).toBe(TYPEWRITER_MAX_STEP_MS);
-  });
-
-  it("真实发言长度下都打得完一条 800ms 的节奏", async () => {
-    // 【这是打字机存在的前提】store 默认 800ms 一条，打字比这慢就会一直被打断
-    const view = (await game()).final;
-    for (const speech of view.speeches) {
-      const total = typewriterStepMs(speech.content.length) * speech.content.length;
-      expect(total).toBeLessThanOrEqual(900);
-    }
   });
 });

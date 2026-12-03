@@ -26,21 +26,17 @@ export function SpectatorBar() {
   const active = paceKeyOf(paceMs);
 
   return (
-    <div className="flex w-full flex-wrap items-center justify-center gap-3">
-      <span className="text-xs font-medium text-muted">
-        {msg.spectator.pauseField}
-      </span>
-
+    <div className="flex w-full min-w-0 flex-wrap items-center justify-center gap-2 rounded-lg bg-ink-raised p-2 lg:justify-start lg:bg-transparent lg:p-0">
       <button
         type="button"
         onClick={() => togglePause()}
         aria-pressed={paused}
         disabled={status === "interrupted"}
         className={cn(
-          "min-h-11 rounded-lg border px-5 py-2 text-sm transition-colors",
+          "ui-press min-h-11 rounded-lg border px-3 py-2 text-sm font-medium",
           paused
-            ? "ui-selected border-brass bg-brass-soft text-vellum"
-            : "border-ink-line bg-ink-raised text-muted hover:border-muted hover:text-vellum",
+            ? "ui-button-primary"
+            : "border-ink-line bg-ink text-vellum hover:border-muted",
         )}
       >
         {paused ? msg.spectator.resume : msg.spectator.pause}
@@ -51,7 +47,7 @@ export function SpectatorBar() {
       <div
         role="radiogroup"
         aria-label={msg.spectator.pauseField}
-        className="flex gap-2"
+        className="flex min-w-0 flex-wrap justify-center gap-1.5"
       >
         {PACE_OPTIONS.map((option) => (
           <button
@@ -61,9 +57,9 @@ export function SpectatorBar() {
             aria-checked={option.key === active}
             onClick={() => setPaceMs(option.ms)}
             className={cn(
-              "min-h-11 rounded-lg border px-3 py-2 text-sm transition-colors",
+              "ui-press min-h-11 min-w-11 rounded-lg border px-2 py-1.5 text-xs sm:px-3 sm:text-sm",
               option.key === active
-                ? "ui-selected border-brass bg-brass-soft text-vellum"
+                ? "border-brass-line bg-ink-raised text-brass"
                 : "border-ink-line bg-ink-raised text-muted hover:border-muted hover:text-vellum",
             )}
           >

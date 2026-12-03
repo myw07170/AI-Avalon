@@ -27,6 +27,26 @@
    - Redirect URLs: production URL, `https://<your-domain>/auth/callback`, and `http://localhost:3000/**`
 7. Run Supabase Security Advisor and fix any reported issue before sharing the deployment.
 
+## AI voice
+
+AI voice is enabled by default and uses browser speech when cloud synthesis is unavailable. For authenticated deployments, apply [the voice-quota migration](../supabase/migrations/20261202234350_ai_speech_quota.sql) before enabling cloud synthesis.
+
+For [QwenCloud](https://docs.qwencloud.com/api-reference/speech-synthesis/qwen-audio-tts/websocket-api) in Singapore, set these server environment variables and use a [QwenCloud pay-as-you-go key](https://docs.qwencloud.com/api-reference/preparation/api-key) from the same region:
+
+```dotenv
+AVALON_TTS_PROVIDER=qwencloud
+AVALON_TTS_REGION=ap-southeast-1
+AVALON_TTS_API_KEY=
+```
+
+QwenCloud defaults to `ap-southeast-1` and also supports `cn-beijing`. For [Alibaba Cloud Model Studio](https://help.aliyun.com/en/model-studio/qwen-audio-tts-websocket-api), set `AVALON_TTS_PROVIDER=dashscope` or omit it, and set `AVALON_TTS_WORKSPACE_ID` to the workspace for the API key. Model Studio defaults to `cn-beijing` and also supports `ap-southeast-1`.
+
+Both providers use `qwen-audio-3.0-tts-plus`. A blank key or a Token Plan key (`sk-sp-`) activates browser speech. Restart the local dev server or redeploy after changing the environment variables.
+
+Keep `NEXT_PUBLIC_REQUIRE_AUTH=true` on public deployments. The authenticated endpoint reads the current AI speech from the saved game and reserves a separate allowance of 200 requests and 50,000 characters per account per UTC day. Local or private installations can use the same environment variables with authentication disabled. If neither cloud nor browser speech can play, the game continues with text. The **AI voice** button can be turned off and back on to retry.
+
+## Existing database upgrades
+
 For game recovery, apply `20261003225020_active_game_recovery.sql` before deploying
 the application. It adds the account's single active-save slot and backend-only
 transaction RPC. No additional environment variables are needed. Do not expose

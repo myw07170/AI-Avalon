@@ -14,12 +14,12 @@
  * 默认一张牌都没翻，所以观战的圆桌一开始与落座局长得一模一样。
  */
 import { useAtomValue } from "jotai";
-import { LoaderCircle } from "lucide-react";
+import { Check, CircleDot, Crown, LoaderCircle } from "lucide-react";
 import { useEffect, useState } from "react";
 import type { Messages } from "@/i18n/messages";
 import { useMessages } from "@/i18n/useMessages";
-import { cn } from "@/lib/utils";
 import {
+  activeSpeechAtom,
   revealedRolesAtom,
   seatAvatarSeedAtom,
   thinkingAtom,
@@ -33,6 +33,7 @@ import { useOptionalTeamDraft } from "@/components/actions/TeamDraftContext";
 
 export function SeatTable() {
   const view = useAtomValue(viewAtom);
+  const speaking = useAtomValue(activeSpeechAtom);
   const avatarSeed = useAtomValue(seatAvatarSeedAtom);
   const thinkingEntries = useAtomValue(thinkingAtom);
   // 落座局恒为 null；观战局只含**已翻开**的座位，过滤在 store 那一层做过了
@@ -44,7 +45,7 @@ export function SeatTable() {
   const thinkingSeconds = useElapsedSeconds(thinking?.startedAt ?? null);
   if (!view) return null;
 
-  const table = describeTable(view, msg, roles);
+  const table = describeTable(view, msg, roles, speaking);
 
   // TEAM_PROPOSAL 与 ASSASSINATION 互斥，同一时刻只可能有一个激活。
   // 两者共用 onTeam 这条光环视觉通道：圆桌上"被选中"就是被选中，不分组队还是刺杀
@@ -81,11 +82,11 @@ export function SeatTable() {
           <ThinkingCenter line={thinking.line} seconds={thinkingSeconds} msg={msg} />
         ) : (
           <>
-            <p className="font-display text-xs tracking-[var(--track-3)] text-muted">
+            <p className="font-display text-sm tracking-[var(--track-2)] text-brass">
               <span className="-mr-[var(--track-3)]">{table.phaseLabel}</span>
             </p>
             {table.progressLabel && (
-              <p className="tabular mt-2 text-sm text-vellum">{table.progressLabel}</p>
+              <p className="tabular mt-1 text-sm text-vellum">{table.progressLabel}</p>
             )}
           </>
         )
@@ -106,7 +107,7 @@ export function SeatTable() {
         ring(false)
       )}
 
-      <p aria-live="polite" className="mt-5 text-center text-sm text-vellum">
+      <p aria-live="polite" className="mt-3 text-center text-sm leading-relaxed text-vellum">
         {table.statusLine}
       </p>
 
@@ -165,6 +166,7 @@ function seatDescription(seats: SeatState[], id: number, msg: Messages): string 
   if (seat.onTeam) parts.push(msg.table.onTeam);
   if (seat.status === "acting") parts.push(msg.table.acting);
   if (seat.status === "done") parts.push(msg.table.done);
+  if (seat.tone === "good") parts.push(msg.role.toneLabel.good);
   if (seat.tone === "evil") parts.push(msg.role.toneLabel.evil);
   if (seat.tone === "unsure") parts.push(msg.role.toneLabel.unsure);
   return msg.turn.joinSeatParts(parts);
@@ -178,6 +180,12 @@ function Legend({ seats }: { seats: SeatState[] }) {
   const msg = useMessages();
   const items: Array<{ key: string; label: string; swatch: React.ReactNode }> = [];
 
+  if (seats.some((s) => s.isLeader)) {
+    items.push({ key: "leader", label: msg.seat.leader, swatch: <Crown className="size-3.5 text-brass" aria-hidden /> });
+  }
+  if (seats.some((s) => s.status === "acting")) {
+    items.push({ key: "acting", label: msg.table.acting, swatch: <CircleDot className="size-3.5 text-brass" aria-hidden /> });
+  }
   if (seats.some((s) => s.onTeam)) {
     items.push({
       key: "team",
@@ -190,10 +198,15 @@ function Legend({ seats }: { seats: SeatState[] }) {
       key: "done",
       label: msg.table.done,
       swatch: (
-        <span className="grid size-3.5 place-content-center rounded-full bg-loyal-fill text-[8px] leading-none text-on-loyal">
-          ✓
-        </span>
+        <Check className="size-3.5 text-loyal" aria-hidden />
       ),
+    });
+  }
+  if (seats.some((s) => s.tone === "good")) {
+    items.push({
+      key: "good",
+      label: msg.role.toneLabel.good,
+      swatch: <span className="size-3 rounded-full border border-loyal bg-loyal-soft" />,
     });
   }
   if (seats.some((s) => s.tone === "evil")) {
@@ -216,7 +229,7 @@ function Legend({ seats }: { seats: SeatState[] }) {
   if (items.length === 0) return null;
 
   return (
-    <ul className={cn("mx-auto mt-4 flex flex-wrap justify-center gap-x-5 gap-y-2")}>
+    <ul className="mx-auto mt-3 flex flex-wrap justify-center gap-x-4 gap-y-1.5">
       {items.map((item) => (
         <li key={item.key} className="flex items-center gap-2 text-xs text-muted">
           {item.swatch}

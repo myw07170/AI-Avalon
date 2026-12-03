@@ -7,6 +7,7 @@ import { describe, expect, it } from "vitest";
 import { createConfig } from "../game/config";
 import { createRng } from "../game/rng";
 import { createGame } from "../game/setup";
+import type { GameAction } from "../game/types";
 import { createAiClient, readMaxRetries, readProviderConfig } from "./client";
 import { runGame, type DecisionRecord } from "./orchestrator";
 import { renderTranscript } from "./transcript";
@@ -51,6 +52,33 @@ const TRANSCRIPT_DIR = "transcripts";
  * process.stdout.write 不经过那层拦截，任何 reporter 下都能出来（两种 reporter 都实测过）。
  */
 const say = (text: string): void => void process.stdout.write(`${text}\n`);
+
+function publicText(action: GameAction): string {
+  if (action.type === "SPEAK") return action.content;
+  if (action.type === "PROPOSE_TEAM") return action.statement;
+  return "";
+}
+
+function renderSpeechLengths(records: readonly DecisionRecord[]): string {
+  const rows = (["SPEECH", "TEAM_PROPOSAL"] as const).map((kind) => {
+    const talks = records.filter((record) => record.kind === kind);
+    const lengths = talks.map(({ action }) => Array.from(publicText(action)).length).sort((a, b) => a - b);
+    const clipped = talks.filter(({ action, result, rescued }) => {
+      if (rescued) return false;
+      const { payload } = result;
+      if (action.type === "SPEAK" && "content" in payload) return action.content !== payload.content;
+      if (action.type === "PROPOSE_TEAM" && "statement" in payload) return action.statement !== payload.statement;
+      return false;
+    }).length;
+    const fallback = talks.filter(({ result }) => result.fallback).length;
+    const middle = (lengths.length - 1) / 2;
+    const median = ((lengths[Math.floor(middle)] ?? 0) + (lengths[Math.ceil(middle)] ?? 0)) / 2;
+    const p90 = lengths[Math.ceil(lengths.length * 0.9) - 1] ?? 0;
+    return `  ${kind}  p50 ${median} 字符  p90 ${p90} 字符` +
+      `  裁剪 ${clipped}/${talks.length}  schema 兜底 ${fallback}/${talks.length}`;
+  });
+  return ["=== 公开发言长度 ===", ...rows].join("\n");
+}
 
 /**
  * 按决策种类列一张耗时表。
@@ -104,7 +132,10 @@ describe.skipIf(!configured)("真实模型试跑", () => {
       }
 
       const startedAt = Date.now();
-      const seed = Date.now() % 100000;
+      const seed = Number(process.env.LLM_REAL_GAME_SEED?.trim() || Date.now() % 100000);
+      if (!Number.isInteger(seed) || seed < 0 || seed > 0xffffffff) {
+        throw new Error("LLM_REAL_GAME_SEED 必须是 0 到 4294967295 之间的整数。");
+      }
       const rng = createRng(seed);
       const config = readProviderConfig();
       const client = createAiClient(config);
@@ -134,10 +165,7 @@ describe.skipIf(!configured)("真实模型试跑", () => {
             records.push(record);
             // 一局要跑好几分钟，不打点的话完全看不出是在跑还是卡死了。
             // 也顺便让"发言"在生成的当下就能读到，而不是等终局那一大坨
-            const speech =
-              "content" in record.result.payload
-                ? `：${String(record.result.payload.content).slice(0, 60)}`
-                : "";
+            const speech = publicText(record.action);
             const flags =
               (record.result.fallback ? " [schema 兜底]" : "") +
               (record.rescued ? " [合法性兜底]" : "") +
@@ -147,7 +175,7 @@ describe.skipIf(!configured)("真实模型试跑", () => {
             say(
               `  #${records.length} ${record.playerId} 号 ${record.kind}` +
                 ` ${((Date.now() - startedAt) / 1000).toFixed(0)}s` +
-                ` (本次 ${(record.latencyMs / 1000).toFixed(1)}s)${flags}${speech}`,
+                ` (本次 ${(record.latencyMs / 1000).toFixed(1)}s)${flags}${speech ? `：${speech}` : ""}`,
             );
           },
         },
@@ -161,6 +189,7 @@ describe.skipIf(!configured)("真实模型试跑", () => {
         locale: LOCALE,
       });
       say(`\n${report}`);
+      say(`\n${renderSpeechLengths(records)}`);
       say(`\n${renderLatency(records)}`);
 
       // 也落一份盘：几十条发言在终端里翻着读很难受，而"人工读一遍"正是这个测试的全部意义

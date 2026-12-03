@@ -28,6 +28,7 @@ import {
   type RngFn,
 } from "../game/types";
 import { createMockAiClient } from "./mock";
+import { limitAiSpeech } from "./public-speech";
 import { createRemoteAiClient } from "./remote";
 
 /**
@@ -140,7 +141,7 @@ export interface DecisionRecord {
   missionIndex: number;
   /** 实际提交给引擎的动作 */
   action: GameAction;
-  /** 模型原本想做的。rescued 为 true 时它与 action 不一致——这正是复盘要看的东西 */
+  /** 模型的原始结果，供复盘读取私下分析，也保留裁剪或合法性兜底之前的输出。 */
   result: AiDecisionResult<AiDecisionKind>;
   /** 模型给的动作过不了 assertLegal，被换成了随机合法动作 */
   rescued: boolean;
@@ -373,7 +374,7 @@ async function ensureLegal(
 
 /** 用同一循环处理系统动作、单人动作和并发批次，直到终局。 */
 export async function runGame(options: RunGameOptions): Promise<GameState> {
-  const { rng, hooks, signal } = options;
+  const { rng, hooks, signal, locale = "zh" } = options;
   let state = options.checkpoint?.state ?? options.state;
   let batch = options.checkpoint?.batch ? structuredClone(options.checkpoint.batch) : null;
   const checkpoint = (committed?: DecisionRecord) => {
@@ -431,12 +432,15 @@ export async function runGame(options: RunGameOptions): Promise<GameState> {
     while (currentBatch.cursor < currentBatch.turns.length) {
       signal?.throwIfAborted();
       const turn = currentBatch.turns[currentBatch.cursor]!;
-      if (turn.record) await hooks?.onDecision?.(turn.record);
+      // 已恢复的待提交动作也经过这里。真人动作没有决策记录。
+      const action = turn.record ? limitAiSpeech(turn.action, locale) : turn.action;
+      const record = turn.record && action !== turn.action ? { ...turn.record, action } : turn.record;
+      if (record) await hooks?.onDecision?.(record);
       signal?.throwIfAborted();
-      state = reduce(state, turn.action, rng);
+      state = reduce(state, action, rng);
       currentBatch.cursor += 1;
       if (currentBatch.cursor === currentBatch.turns.length) batch = null;
-      await checkpoint(turn.record ?? undefined);
+      await checkpoint(record ?? undefined);
       await hooks?.onState?.(state);
     }
   }

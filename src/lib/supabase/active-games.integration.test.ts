@@ -7,8 +7,12 @@ import { runGame } from "../ai/orchestrator";
 import { createMockAiClient } from "../ai/mock";
 import { createRng } from "../game";
 
-const mocked = vi.hoisted(() => ({ user: "", rpc: vi.fn() }));
+const mocked = vi.hoisted(() => ({ user: "", rpc: vi.fn(), synthesize: vi.fn() }));
 vi.mock("./route", () => ({ createSupabaseAdminClient: () => ({ rpc: mocked.rpc }) }));
+vi.mock("@/lib/tts/dashscope", () => ({
+  readTtsConfig: () => ({ apiKey: "test-key", endpoint: "wss://example.test" }),
+  synthesizeSpeech: mocked.synthesize,
+}));
 vi.mock("./auth", () => ({
   AuthError: class extends Error {},
   requireAuthenticatedUser: async () => {
@@ -19,6 +23,7 @@ vi.mock("./auth", () => ({
 import { GET, PUT, DELETE } from "@/app/api/active-game/route";
 import { POST as resumeRoute } from "@/app/api/active-game/resume/route";
 import { POST as finishRoute } from "@/app/api/active-game/finish/route";
+import { POST as voiceRoute } from "@/app/api/tts/route";
 import { startActiveGame, verifyActiveGameRequest, authorizeActiveGameAiCall, finishActiveGameFromReviewRequest } from "./active-games";
 
 let db: PGlite;
@@ -47,7 +52,12 @@ beforeAll(async () => {
   const migrations = new URL("../../../supabase/migrations/", import.meta.url);
   for (const file of readdirSync(migrations).filter(f => f.endsWith(".sql")).sort()) await db.exec(readFileSync(new URL(file, migrations), "utf8"));
   mocked.rpc.mockImplementation(async (_name, args) => {
-    try { return { data: await command(args.p_operation, args.p_payload, args.p_user_id), error: null }; }
+    try {
+      const data = _name === "reserve_tts_quota"
+        ? await reserveVoice(args.p_user_id, args.p_characters)
+        : await command(args.p_operation, args.p_payload, args.p_user_id);
+      return { data, error: null };
+    }
     catch (error) { return { data: null, error: { message: (error as Error).message, code: "P0001" } }; }
   });
 }, 30000);
@@ -55,6 +65,76 @@ afterAll(async () => { await db?.close(); });
 beforeEach(async () => {
   user = crypto.randomUUID(); mocked.user = user;
   await db.query("insert into auth.users(id) values ($1)", [user]);
+});
+
+function reserveVoice(owner: string, characters: number) {
+  return db.transaction(async (tx) => {
+    await tx.exec("set local role service_role");
+    const response = await tx.query<{ allowed: boolean }>(
+      "select public.reserve_tts_quota($1, $2) as allowed", [owner, characters],
+    );
+    return response.rows[0]!.allowed;
+  });
+}
+
+describe("authenticated speech synthesis", () => {
+  it("reads only the latest saved public AI speech and leaves game credits alone", async () => {
+    vi.stubEnv("NEXT_PUBLIC_REQUIRE_AUTH", "true");
+    mocked.synthesize.mockReset().mockResolvedValue(new Uint8Array([1, 2]));
+    try {
+      const first = (await startActiveGame(user, { snapshot: savedGame(42, 0), writerId: crypto.randomUUID() }))!;
+      const handle = { ...first.handle, revision: 1 };
+      const publicText = "I'd put Seats 2 and 4 on this team.";
+      const aiSpeech = { seq: 0, playerId: 1, phase: "TEAM_BUILDING" as const, missionIndex: 0, attempt: 0, content: publicText };
+      const privateReasoning = "Private plan for the next round";
+      const snapshot = {
+        ...first.snapshot,
+        checkpoint: { state: { ...first.snapshot.checkpoint.state, speeches: [aiSpeech] }, batch: null },
+        decisions: [{
+          playerId: 1, kind: "TEAM_PROPOSAL", phase: "TEAM_BUILDING", missionIndex: 0,
+          action: { type: "PROPOSE_TEAM", playerId: 1, team: [1, 3], statement: publicText },
+          result: { fallback: false, payload: { reasoning: privateReasoning, team: [1, 3], statement: publicText } },
+          rescued: false, auto: false, latencyMs: 0,
+        }],
+      };
+      expect((await PUT(request("PUT", { handle, snapshot }))).status).toBe(200);
+      expect((await voiceRoute(request("POST", { handle, seq: 0, text: privateReasoning }))).status).toBe(400);
+      const response = await voiceRoute(request("POST", { handle, seq: 0 }));
+      expect(response.status).toBe(200);
+      expect(response.headers.get("content-type")).toBe("audio/mpeg");
+      expect(mocked.synthesize.mock.calls[0]?.slice(1, 3)).toEqual([publicText, 1]);
+      expect((await db.query("select games_remaining from public.user_credits where user_id=$1", [user])).rows).toEqual([{ games_remaining: 1 }]);
+
+      const nextHandle = { ...handle, revision: 2 };
+      const humanSpeech = { ...aiSpeech, seq: 1, playerId: 0, content: "Human turn" };
+      snapshot.checkpoint.state.speeches.push(humanSpeech);
+      expect((await PUT(request("PUT", { handle: nextHandle, snapshot }))).status).toBe(200);
+      for (const seq of [0, 1]) expect((await voiceRoute(request("POST", { handle: nextHandle, seq }))).status).toBe(409);
+      await command("resume", { gameId: handle.gameId, writerId: crypto.randomUUID(), takeover: true });
+      expect((await voiceRoute(request("POST", { handle, seq: 0 }))).status).toBe(409);
+      expect(mocked.synthesize).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it("reserves the call and character budgets atomically, and resets on a new UTC day", async () => {
+    await db.query(`insert into public.tts_usage values ($1, (now() at time zone 'UTC')::date, 199, 49990)`, [user]);
+    const competing = await Promise.all([reserveVoice(user, 10), reserveVoice(user, 10), reserveVoice(user, 10)]);
+    expect(competing.filter(Boolean)).toHaveLength(1);
+    expect(await reserveVoice(user, 1)).toBe(false);
+
+    await db.query("update public.tts_usage set calls=1 where user_id=$1", [user]);
+    expect(await reserveVoice(user, 1)).toBe(false);
+    await db.query("update public.tts_usage set usage_day=usage_day-1 where user_id=$1", [user]);
+    expect(await reserveVoice(user, 10)).toBe(true);
+    expect((await db.query("select calls,characters from public.tts_usage where user_id=$1", [user])).rows)
+      .toEqual([{ calls: 1, characters: 10 }]);
+    await expect(db.transaction(async (tx) => {
+      await tx.exec("set local role authenticated");
+      await tx.query("select public.reserve_tts_quota($1, 10)", [user]);
+    })).rejects.toThrow("permission denied");
+  });
 });
 
 describe("active game SQL and authenticated routes", () => {

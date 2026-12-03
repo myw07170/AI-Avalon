@@ -62,10 +62,10 @@ export function TutorialModal() {
         <button
           type="button"
           aria-label={copy.triggerAria}
-          className="ui-button"
+          className="ui-button max-sm:px-2.5"
         >
           <MetalIcon kind="book" className="size-6" />
-          {copy.trigger}
+          <span className="hidden sm:inline">{copy.trigger}</span>
         </button>
       </Dialog.Trigger>
 

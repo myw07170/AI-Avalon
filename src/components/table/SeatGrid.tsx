@@ -43,7 +43,7 @@ export function SeatGrid({ seats, selected, disabled, onToggle }: SeatGridProps)
               disabled={off}
               onClick={() => onToggle(seat.id)}
               className={cn(
-                "tabular flex min-h-11 items-baseline gap-1.5 rounded-lg border px-3 py-2 text-sm transition-all",
+                "tabular ui-press flex min-h-11 min-w-11 items-baseline gap-1.5 rounded-lg border px-3 py-2 text-sm",
                 SEAT_TONE_CLASS[seat.tone],
                 on && "ring-2 ring-brass ring-offset-2 ring-offset-ink",
                 off ? "ui-disabled" : "hover:border-muted",

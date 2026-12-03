@@ -60,8 +60,6 @@ export function SpectatorIntro() {
         ))}
       </ul>
 
-      <IdentityDeck />
-
       {error && (
         <p role="alert" className="max-w-md text-center text-sm text-mordred">
           {error}
@@ -72,18 +70,19 @@ export function SpectatorIntro() {
         <button
           type="button"
           onClick={() => startRun()}
-          className="w-full rounded-lg ui-button-primary px-6 py-3.5 font-display text-lg tracking-[var(--track-3)] transition-colors"
+          className="ui-button ui-button-primary w-full px-6 py-3 font-display text-lg tracking-[var(--track-2)]"
         >
           <span className="-mr-[var(--track-3)]">{msg.spectator.start}</span>
         </button>
         <button
           type="button"
           onClick={() => reset()}
-          className="rounded-lg border border-ink-line bg-ink-raised min-h-11 px-6 py-2.5 text-sm text-muted transition-colors hover:border-muted hover:text-vellum"
+          className="ui-button"
         >
           {msg.shell.restart}
         </button>
       </div>
+      <IdentityDeck />
     </main>
   );
 }

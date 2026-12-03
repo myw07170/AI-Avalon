@@ -58,14 +58,14 @@ export function ActionPanel() {
       ref={ref}
       aria-live="polite"
       className={cn(
-        "mt-8 w-full scroll-mb-6 rounded-xl border border-brass-line ui-surface p-5",
+        "w-full scroll-mt-[calc(var(--app-header-height)+1rem)] scroll-mb-6 rounded-xl border border-brass-line ui-surface p-4 sm:p-5",
         "shadow-[0_0_0_1px_var(--panel-ring)]",
-        "lg:mt-0 lg:max-h-[65dvh] lg:shrink-0 lg:overflow-y-auto lg:overscroll-contain",
+        "lg:max-h-[65dvh] lg:overflow-y-auto lg:overscroll-contain",
         "xl:max-h-[55dvh]",
-        "lg:scroll-mb-0 lg:rounded-none lg:border-x-0 lg:border-b-0 lg:bg-ink lg:p-4 lg:shadow-none",
+        "lg:scroll-m-0 lg:rounded-none lg:border-x-0 lg:border-t-0 lg:p-4 lg:shadow-none",
       )}
     >
-      <p className="font-display text-[10px] tracking-[var(--track-3)] text-brass">
+      <p className="sr-only font-display text-[10px] tracking-[var(--track-3)] text-brass sm:not-sr-only">
         <span className="-mr-[var(--track-3)]">{msg.turn.heading}</span>
       </p>
 
@@ -76,14 +76,14 @@ export function ActionPanel() {
         </p>
       ) : (
         <>
-          <h2 className="mt-2 font-display text-xl tracking-wide text-vellum lg:mt-1.5 lg:text-lg">
+          <h2 className="font-display text-xl tracking-wide text-vellum sm:mt-2 lg:mt-1.5 lg:text-lg">
             {form.title}
           </h2>
           <p className="mt-1.5 text-sm leading-relaxed text-muted lg:mt-1 lg:text-xs">
             {form.hint}
           </p>
 
-          <div className="mt-5 lg:mt-3">
+          <div className="mt-3 sm:mt-5 lg:mt-3">
             {form.kind === "TEAM_PROPOSAL" && (
               <TeamBody key={key} form={form} submit={submit} />
             )}
@@ -130,7 +130,7 @@ function TeamBody({ form, submit }: { form: TeamForm; submit: Submit }) {
     .filter((seat): seat is TeamForm["candidates"][number] => seat !== undefined);
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-2.5 sm:space-y-4">
       <div className="lg:hidden">
         <SeatGrid
           seats={form.candidates}
@@ -349,7 +349,7 @@ function OptionButtons({ options, submit }: { options: ActionOption[]; submit: S
             submit(option.action);
           }}
           className={cn(
-            "rounded-lg border px-4 py-3 text-left transition-colors ",
+            "ui-press rounded-lg border px-4 py-3 text-left",
             option.tone === "positive"
               ? "border-loyal-line bg-loyal-soft hover:bg-loyal-soft"
               : "border-mordred-line bg-mordred-soft hover:bg-mordred-fill",
@@ -391,7 +391,7 @@ function TextBox({
 }) {
   return (
     <div>
-      {label && <p className="mb-2 text-xs text-muted">{label}</p>}
+      {label && <p className="mb-1 text-xs text-muted sm:mb-2">{label}</p>}
       <textarea
         rows={3}
         value={value}
@@ -402,10 +402,11 @@ function TextBox({
         onKeyDown={(event) => {
           if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) onSubmit();
         }}
-        className="ui-input w-full resize-y rounded-lg border border-ink-line px-3 py-2.5 text-sm leading-relaxed text-vellum"
+        aria-label={label ?? placeholder}
+        className="ui-input w-full resize-y rounded-lg border border-ink-line px-3 py-2 text-base leading-relaxed text-vellum max-sm:h-16 sm:py-2.5 sm:text-sm"
       />
-      <div className="mt-1.5 flex items-baseline justify-between gap-3">
-        <p className="text-xs leading-relaxed text-muted">{note}</p>
+      <div className="mt-1 flex items-baseline justify-between gap-3 sm:mt-1.5">
+        <p className="text-xs leading-snug text-muted sm:leading-relaxed">{note}</p>
         <p className="tabular shrink-0 text-xs text-muted">
           {value.length} / {SPEECH_MAX_LENGTH}
         </p>
@@ -433,7 +434,7 @@ function PrimaryButton({
       disabled={disabled}
       onClick={onClick}
       className={cn(
-        "whitespace-nowrap rounded-lg font-display text-base tracking-[var(--track-1)] transition-colors",
+        "ui-press whitespace-nowrap rounded-lg font-display text-base tracking-[var(--track-1)]",
         fullWidth ? "w-full px-6 py-3" : "min-h-11 px-5 py-2.5",
         "disabled:cursor-not-allowed disabled:border disabled:border-ink-line disabled:bg-ink-raised disabled:text-muted",
         tone === "brass"

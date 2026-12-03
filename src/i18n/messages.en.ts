@@ -446,6 +446,16 @@ export const en: Messages = {
     knowledgeTitle: "What you know",
   },
 
+  voice: {
+    toggle: "AI voice",
+    skip: "Skip speech",
+    loading: "Preparing audio",
+    playing: "Playing speech",
+    paused: "Speech paused",
+    unavailable: "Voice unavailable",
+    speaker: (name) => `${name} is speaking`,
+  },
+
   feed: {
     groupProposal: (round, attempt) => `Mission ${round} · proposal ${attempt}`,
 
@@ -733,13 +743,13 @@ export const en: Messages = {
     spectate: "Start watching",
     starting: "Starting...",
     startRemoteFailed: "Could not create a remote model game",
-    seatAriaSelf: (id) => `Your seat, Seat ${toDisplaySeatNumber(id)}`,
+    seatAriaSelf: (id) => `Seat ${toDisplaySeatNumber(id)}, selected`,
     seatAria: (id) => `Seat ${toDisplaySeatNumber(id)}`,
     goodCount: (n) => `Good ${n}`,
     evilCount: (n) => `Evil ${n}`,
-    seatHintIdle: "Tap any seat to sit down, or just start watching",
+    seatHintIdle: "Choose a seat to play, or start watching",
     seatHintSeated: (id) =>
-      `Tap to take a seat · you are Seat ${toDisplaySeatNumber(id)} · tap again to stand up`,
+      `Seat ${toDisplaySeatNumber(id)} selected · tap again to clear`,
     missionsNote: "The number is how many players go on that mission.",
     doubleFailNote: "The mission marked ✳ needs 2 fail cards to fail.",
   },

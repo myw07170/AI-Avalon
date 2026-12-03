@@ -410,7 +410,7 @@ function Review({ round }: { round: ReviewRoundPanel }) {
         {round.items.map((item) => <li key={item.key} className="p-4 sm:p-5">
           {item.groupLabel && <GroupDivider label={item.groupLabel} />}
           {item.type === "speech" ? <div className="grid min-w-0 gap-4 md:grid-cols-2 md:gap-6">
-            <div className="min-w-0"><SpeechBubble entry={item.entry} content={item.entry.content} /></div>
+            <div className="min-w-0"><SpeechBubble entry={item.entry} /></div>
             <div className="min-w-0 border-l-2 border-brass-line pl-4">
               <p className="mb-2 text-[11px] font-medium text-brass md:hidden">{msg.ui.reasoning}</p>
               {item.mind ? <MindBody entry={item.mind} hideSeat /> : <p className="text-xs text-muted">{msg.ui.noReasoning}</p>}

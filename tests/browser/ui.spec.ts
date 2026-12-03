@@ -1,6 +1,6 @@
 import { test, expect } from "@playwright/test";
 import { messagesFor } from "../../src/i18n/messages";
-import { ROLE_ORDER } from "../../src/lib/game";
+import { createConfig, createGame, createRng, makePlaceholderPersonas, ROLE_ORDER } from "../../src/lib/game";
 
 for (const locale of ["zh", "en"] as const) {
   for (const width of [390, 1280]) {
@@ -140,7 +140,7 @@ for (const locale of ["zh", "en"] as const) {
 for (const locale of ["zh", "en"] as const) {
   for (const width of [390, 768, 1280, 1440]) {
     test.describe(`${locale} lobby at ${width}px`, () => {
-      test.use({ locale: locale === "zh" ? "zh-CN" : "en-US", viewport: { width, height: 950 }, reducedMotion: "reduce" });
+      test.use({ locale: locale === "zh" ? "zh-CN" : "en-US", viewport: { width, height: width === 390 ? 844 : 950 }, reducedMotion: "reduce" });
       test("responsive lobby, menu, tutorial, identity and saved-game placement", async ({ page }) => {
         const errors: string[] = [];
         const missingArt: string[] = [];
@@ -153,40 +153,27 @@ for (const locale of ["zh", "en"] as const) {
         await page.evaluate(() => document.fonts.ready);
         const overflow = () => page.evaluate(() => document.documentElement.scrollWidth > innerWidth);
         expect(await overflow()).toBe(false);
-        const lobbyHeader = page.getByRole("main").locator(":scope > header");
+        const seats = page.getByRole("region", { name: msg.ui.seats, exact: true });
+        const setup = page.getByRole("region", { name: msg.ui.configuration, exact: true });
+        const seatButtons = seats.locator("button[aria-pressed]:visible");
         const checkPanels = async () => {
-          const layout = await page.getByRole("main").evaluate((main) => ({
-            boxes: Array.from(main.querySelectorAll<HTMLElement>(":scope > .grid > .ui-panel"), (element) => {
-              const box = element.getBoundingClientRect();
-              return { y: box.y, height: box.height, bottom: box.bottom, clipped: element.scrollHeight > element.clientHeight };
-            }),
-            bottom: main.getBoundingClientRect().bottom,
-            padding: parseFloat(getComputedStyle(main).paddingBottom),
-            pageHeight: document.documentElement.scrollHeight,
-            scrollY,
-          }));
-          const boxes = layout.boxes;
-          expect(boxes).toHaveLength(2);
-          const [seats, setup] = boxes;
+          const seatsBox = (await seats.boundingBox())!;
+          const setupBox = (await setup.boundingBox())!;
           if (width >= 1280) {
-            expect(Math.abs(seats!.y - setup!.y)).toBeLessThanOrEqual(1);
-            expect(Math.abs(seats!.height - setup!.height)).toBeLessThanOrEqual(1);
-            expect(Math.abs(setup!.bottom + layout.padding - layout.bottom)).toBeLessThanOrEqual(1);
-            expect(Math.abs(layout.bottom + layout.scrollY - layout.pageHeight)).toBeLessThanOrEqual(1);
-            expect(boxes.every((box) => !box.clipped)).toBe(true);
+            expect(Math.abs(seatsBox.y - setupBox.y)).toBeLessThanOrEqual(1);
+            expect(setupBox.x).toBeGreaterThanOrEqual(seatsBox.x + seatsBox.width);
           } else {
-            expect(setup!.y).toBeGreaterThanOrEqual(seats!.y + seats!.height);
+            expect(setupBox.y).toBeGreaterThanOrEqual(seatsBox.y + seatsBox.height);
           }
           expect(await overflow()).toBe(false);
         };
         const checkStartPosition = async (name: string) => {
-          await expect(page.getByRole("button", { name, exact: true })).toHaveCount(1);
-          const title = await lobbyHeader.getByRole("heading", { name: msg.ui.lobby }).boundingBox();
-          const button = await lobbyHeader.getByRole("button", { name, exact: true }).boundingBox();
-          expect(title).not.toBeNull();
-          expect(button).not.toBeNull();
-          expect(button!.x).toBeGreaterThanOrEqual(title!.x + title!.width);
-          expect(Math.abs(title!.y + title!.height / 2 - button!.y - button!.height / 2)).toBeLessThanOrEqual(1);
+          if (width === 390) await page.evaluate(() => window.scrollTo(0, 0));
+          const start = seats.getByRole("button", { name, exact: true });
+          const lastSeat = (await seatButtons.last().boundingBox())!;
+          const button = (await start.boundingBox())!;
+          expect(button.y).toBeGreaterThan(lastSeat.y + lastSeat.height);
+          if (width === 390) await expect(start).toBeInViewport({ ratio: 1 });
         };
         await checkStartPosition(msg.setup.submit);
         for (const count of [5, 6, 7, 8, 9, 10]) {
@@ -197,14 +184,11 @@ for (const locale of ["zh", "en"] as const) {
             const choices = page.getByRole("radiogroup", { name: msg.setup.freeEvilAria }).getByRole("radio");
             const boxes = await choices.evaluateAll((elements) => elements.map((element) => {
               const box = element.getBoundingClientRect();
-              return { y: box.y, height: box.height, clipped: element.scrollWidth > element.clientWidth };
+              return { height: box.height, clipped: element.scrollWidth > element.clientWidth };
             }));
             for (const box of boxes) {
               expect(box.height).toBeGreaterThanOrEqual(44);
               expect(box.clipped).toBe(false);
-              if (width >= 1440 || (locale === "zh" && width >= 1280)) {
-                expect(Math.abs(box.y - boxes[0]!.y)).toBeLessThanOrEqual(1);
-              }
             }
             for (let index = 0; index < boxes.length; index++) {
               await choices.nth(index).click();
@@ -223,9 +207,22 @@ for (const locale of ["zh", "en"] as const) {
         await expect(page.getByRole("radio", { name: "10", exact: true })).toHaveAttribute("aria-checked", "true");
         await expect(page.getByRole("radio", { name: "10", exact: true })).not.toHaveCSS("box-shadow", "none");
         await expect(page.getByRole("radio", { name: "10", exact: true })).toHaveCSS("opacity", "1");
-        await expect(page.locator(".ui-panel").first()).toHaveCSS("background-color", "rgb(11, 29, 43)");
+        await expect(seats).toHaveCSS("background-color", "rgb(11, 29, 43)");
         const faces = await page.locator("[data-portrait-index]:visible").evaluateAll((elements) => elements.map((element) => element.getAttribute("data-portrait-index")));
         expect(new Set(faces).size).toBe(10);
+        if (width === 390) {
+          await page.evaluate(() => window.scrollTo(0, 0));
+          const boxes = await seatButtons.evaluateAll((elements) => elements.map((element) => {
+            const { top, bottom, width, height } = element.getBoundingClientRect();
+            return { top, bottom, width, height };
+          }));
+          expect(new Set(boxes.map((box) => box.top)).size).toBe(2);
+          expect(boxes.every((box) => box.width >= 44 && box.height >= 44 && box.top >= 0 && box.bottom <= 844)).toBe(true);
+          const firstSeat = (await seatButtons.first().boundingBox())!;
+          const count = seats.getByRole("radiogroup", { name: msg.setup.playerCount });
+          const countBox = (await count.boundingBox())!;
+          expect(firstSeat.y).toBeGreaterThan(countBox.y + countBox.height);
+        }
         if (width >= 640) await expect(page.locator(".round-table-art").first()).toHaveCSS("background-image", /round-table\.png/);
         await expect(page.getByRole("button", { name: msg.setup.submit, exact: true })).toHaveCSS("background-image", /linear-gradient/);
         await expect(page.getByRole("button", { name: msg.setup.submit, exact: true })).toHaveCSS("border-top-width", "1px");
@@ -299,6 +296,10 @@ for (const locale of ["zh", "en"] as const) {
         await expect(page.locator("[data-role-art]")).toHaveCount(1);
         await expect(page.locator(".role-portrait")).toHaveCSS("background-image", /role-portraits\.png/);
         await page.screenshot({ path: `test-results/ui/identity-revealed-${locale}-${width}.png`, fullPage: true });
+        await page.getByRole("button", { name: msg.role.flipToBack, exact: true }).click();
+        await expect(page.locator("[data-role-art]")).toHaveCount(0);
+        await expect(page.getByRole("heading", { name: msg.role.knowledgeTitle, exact: true })).toHaveCount(0);
+        await page.getByRole("button", { name: msg.role.flipToFront, exact: true }).click();
         await page.getByRole("button", { name: msg.role.start, exact: true }).click();
         await expect(page.getByRole("heading", { name: msg.feed.title, exact: true })).toBeVisible();
         expect(await overflow()).toBe(false);
@@ -338,6 +339,7 @@ test("live player table and spectator controls remain usable", async ({ page }) 
   await expect(page.getByRole("heading", { name: msg.feed.title, exact: true })).toBeVisible();
   const portraits = () => page.locator("[data-portrait-index]:visible").evaluateAll((elements) => elements.map((element) => element.getAttribute("data-portrait-index")));
   const beforeSaving = await portraits();
+  await page.evaluate(() => window.scrollTo(0, 0));
   await page.screenshot({ path: "test-results/ui/player-table.png", fullPage: true });
   await page.getByRole("button", { name: msg.recovery.saveExit, exact: true }).click();
   await page.getByRole("button", { name: msg.recovery.resume, exact: true }).click();
@@ -355,9 +357,103 @@ test("live player table and spectator controls remain usable", async ({ page }) 
   await expect(page.locator("[data-role-art]")).toHaveCount(0);
   await page.getByRole("button", { name: msg.spectator.flipAria(0), exact: true }).click();
   await expect(page.locator("[data-role-art]")).toHaveCount(1);
-  await page.screenshot({ path: "test-results/ui/spectator-table.png", fullPage: true });
+  await page.getByRole("button", { name: msg.spectator.revealAll, exact: true }).click();
+  await expect(page.locator("[data-role-art]")).toHaveCount(beforeSaving.length);
+  await page.getByRole("button", { name: msg.spectator.hideAll, exact: true }).click();
+  await expect(page.locator("[data-role-art]")).toHaveCount(0);
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.screenshot({ path: "test-results/ui/spectator-table.png" });
   await page.getByRole("button", { name: msg.recovery.saveExit, exact: true }).click();
   await expect(page.getByRole("heading", { name: msg.recovery.title, exact: true })).toBeVisible();
+});
+
+test("mobile team proposal and vote use the current turn above the feed", async ({ page }) => {
+  const msg = messagesFor("en");
+  const config = createConfig(5, { seed: 7 });
+  const rng = createRng(config.seed);
+  const { currentLeaderId } = createGame({ config, rng, humanSeat: null, personas: makePlaceholderPersonas(5) });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.addInitScript((seed) => {
+    localStorage.setItem("avalon.locale", "en");
+    localStorage.setItem("avalon.aiVoice", "off");
+    const sample = crypto.getRandomValues.bind(crypto);
+    crypto.getRandomValues = <T extends ArrayBufferView>(values: T): T => {
+      const result = sample(values);
+      if (result instanceof Uint32Array && result.length === 1) result[0] = seed;
+      return result;
+    };
+  }, config.seed);
+  await page.goto("/");
+  await page.addStyleTag({ content: "nextjs-portal { display: none !important; }" });
+  await page.getByRole("radio", { name: "5", exact: true }).click();
+  if (currentLeaderId !== 0) {
+    await page.getByRole("button", { name: msg.setup.seatAria(currentLeaderId), exact: true }).click();
+  }
+  await page.getByRole("button", { name: msg.setup.submit, exact: true }).click();
+  await page.getByRole("button", { name: msg.role.flipToFront, exact: true }).click();
+  await page.getByRole("button", { name: msg.role.start, exact: true }).click();
+
+  const turn = page.locator("section[aria-live='polite']").filter({ has: page.getByRole("heading", { name: msg.turn.team.title }) });
+  await expect(turn).toBeVisible();
+  const candidates = turn.locator("button[aria-pressed='false']");
+  await candidates.first().click();
+  await candidates.first().click();
+  await expect(turn.locator("button[aria-pressed='true']")).toHaveCount(2);
+  await turn.getByRole("textbox").fill("I propose these two seats for the first mission.");
+  const feed = page.getByRole("region", { name: msg.feed.title, exact: true });
+  expect((await turn.boundingBox())!.y).toBeLessThan((await feed.boundingBox())!.y);
+  await page.evaluate(() => window.scrollTo(0, 0));
+  const submit = turn.getByRole("button", { name: msg.turn.submitTeam, exact: true });
+  await expect(submit).toBeInViewport({ ratio: 1 });
+  await page.screenshot({ path: "test-results/ui/player-table-mobile.png" });
+  await submit.click();
+  await expect(feed.getByText("I propose these two seats for the first mission.", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: new RegExp(`^${msg.turn.vote.approve}`) }).click({ timeout: 15_000 });
+  await expect(feed.getByRole("group", { name: /^Team vote/ }).first()).toBeVisible({ timeout: 15_000 });
+});
+
+test("mobile spectator controls and speech reading position", async ({ page }) => {
+  const msg = messagesFor("en");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.addInitScript(() => {
+    localStorage.setItem("avalon.locale", "en");
+    localStorage.setItem("avalon.aiVoice", "off");
+  });
+  await page.goto("/");
+  await page.addStyleTag({ content: "nextjs-portal { display: none !important; }" });
+  await page.getByRole("radio", { name: "10", exact: true }).click();
+  await page.getByRole("button", { name: msg.setup.standUp, exact: true }).click();
+  await page.getByRole("button", { name: msg.setup.spectate, exact: true }).click();
+  const start = page.getByRole("button", { name: msg.spectator.start, exact: true });
+  const flip = page.getByRole("button", { name: msg.spectator.flipAria(0), exact: true });
+  expect((await start.boundingBox())!.y).toBeLessThan((await flip.boundingBox())!.y);
+  await start.click();
+
+  const pause = page.getByRole("button", { name: msg.spectator.pause, exact: true });
+  const resume = page.getByRole("button", { name: msg.spectator.resume, exact: true });
+  const fast = page.getByRole("radio", { name: msg.spectator.pace.fast, exact: true });
+  await expect(pause).toBeInViewport({ ratio: 1 });
+  await expect(fast).toBeInViewport({ ratio: 1 });
+  await fast.click();
+  await expect(fast).toHaveAttribute("aria-checked", "true");
+  const feed = page.getByRole("region", { name: msg.feed.title, exact: true });
+  const items = feed.locator("ol > li");
+  await expect.poll(() => feed.evaluate((node) => node.scrollHeight - node.clientHeight), { timeout: 15_000 }).toBeGreaterThan(120);
+  await pause.click();
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.screenshot({ path: "test-results/ui/spectator-table-mobile.png" });
+  await feed.evaluate((node) => { node.scrollTop = 0; });
+  const before = await items.count();
+  await resume.click();
+  await expect.poll(() => items.count()).toBeGreaterThan(before);
+  expect(await feed.evaluate((node) => node.scrollTop)).toBeLessThan(8);
+
+  await feed.evaluate((node) => { node.scrollTop = node.scrollHeight; });
+  const resumed = await items.count();
+  await expect.poll(() => items.count()).toBeGreaterThan(resumed);
+  await expect.poll(() => feed.evaluate((node) => node.scrollHeight - node.clientHeight - node.scrollTop)).toBeLessThan(2);
 });
 
 test("password page shares navigation and shows validation clearly", async ({ page }) => {

@@ -2,7 +2,7 @@
  * 圆桌。SetupScreen 的选座器、RoleCard 的已知座位、对局中的 SeatTable、
  * 结算的全身份公开共用这一份——玩家从头到尾看到的是同一张桌子。
  *
- * **窄屏（< 640px）自动降级成 SeatList 的竖排列表**，见下面 SeatRing 的注释。
+ * 窄屏使用 SeatList 的肖像网格，每个座位仍独立可辨认。
  *
  * 坐标来自 seat-ring.ts，头像来自 lib/seat-avatar.ts（都是纯函数，单独测）。这里只管画。
  * 人物头像是公开座位标记，不承载局势：同一局不变，颜色仍完全由 tone 决定。
@@ -18,6 +18,7 @@
  * 本文件没有 "use client"：它只被客户端组件渲染，指令由那些文件带。
  */
 import type { PlayerId } from "@/lib/game";
+import { Check, CircleDot, Crown } from "lucide-react";
 import { useMessages } from "@/i18n/useMessages";
 import { toDisplaySeatNumber } from "@/lib/seat-number";
 import { cn } from "@/lib/utils";
@@ -44,6 +45,7 @@ export interface SeatRingProps {
   marks?: SeatRingMark[];
   /** 环心内容。SetupScreen 放阵营分配，对局里放阶段与进度 */
   center?: React.ReactNode;
+  tabletopClassName?: string;
   /** 给了才渲染成按钮。不给就是只读的展示环 */
   onSelect?: (id: PlayerId) => void;
   /** 交互模式下真正的选中项；不传时沿用选座页的 self tone 兼容语义。 */
@@ -77,7 +79,7 @@ const INTERACTIVE_CLASS =
 const DEFAULT_MARK: SeatRingMark = { id: -1, tone: "plain" };
 
 /**
- * 座位展示。**宽屏是圆桌，窄屏（< 640px）降级成列表。**
+ * 座位展示。宽屏是圆桌，窄屏（< 640px）使用肖像网格。
  *
  * 【降级用 CSS 断点，不用 matchMedia】三个理由，都不是风格问题：
  * - `display: none` 的那一半自动退出可访问性树，所以任何宽度下都恰好有一份在树里，
@@ -123,13 +125,14 @@ function Ring({
   selectedIds,
   isDisabled,
   seatLabel,
+  tabletopClassName,
 }: SeatRingProps) {
   const msg = useMessages();
   const markOf = new Map(marks?.map((m) => [m.id, m]));
   const selected = selectedIds ? new Set(selectedIds) : null;
 
   return (
-    <div className="relative mx-auto aspect-square w-full max-w-96">
+    <div className={cn("relative mx-auto aspect-square w-full max-w-96", tabletopClassName)}>
       {/* 环。inset 12% 对应 seat-ring 的 SEAT_RING_RADIUS = 38 */}
       <div className="round-table-art absolute inset-[12%] rounded-full" />
 
@@ -148,36 +151,22 @@ function Ring({
         // 光环画在外层：节点自己的 border 归 tone 用，两者不打架
         const wrapper = cn(
           "absolute -translate-x-1/2 -translate-y-1/2 rounded-full",
-          "transition-[left,top] duration-300",
           mark.onTeam && "ring-2 ring-brass ring-offset-2 ring-offset-ink",
         );
         const node = cn(
           "relative flex size-14 items-center justify-center rounded-full border-2",
           "transition-[background-color,border-color,color] duration-300",
           SEAT_TONE_CLASS[mark.tone],
-          mark.status === "acting" && "ring-2 ring-brass ring-offset-2 ring-offset-ink",
           onSelect && !disabled && INTERACTIVE_CLASS,
         );
         const style = { left: `${point.leftPercent}%`, top: `${point.topPercent}%` };
-        const badges = (
-          <>
-            {mark.isLeader && (
-              <span
-                aria-hidden
-                className="absolute -top-2.5 left-1/2 -translate-x-1/2 rounded-sm bg-brass px-1 text-[9px] leading-tight text-on-brass"
-              >
-                {msg.seat.leader}
-              </span>
-            )}
-            {mark.status === "done" && (
-              <span
-                aria-hidden
-                className="absolute -bottom-0.5 -right-0.5 grid size-4 place-content-center rounded-full border border-ink bg-loyal-fill text-[9px] leading-none text-on-loyal"
-              >
-                ✓
-              </span>
-            )}
-          </>
+        const portrait = (
+          <span aria-hidden className={node}>
+            <SeatAvatar seed={avatarSeed} id={point.id} className="size-12 shrink-0" />
+            <span className="tabular absolute -bottom-1 left-1/2 grid h-4 min-w-5 -translate-x-1/2 place-items-center rounded border border-ink-line bg-ink text-[10px] leading-none text-vellum">
+              {toDisplaySeatNumber(point.id)}
+            </span>
+          </span>
         );
 
         return onSelect ? (
@@ -190,19 +179,10 @@ function Ring({
             disabled={disabled}
             onClick={() => onSelect(point.id)}
             style={style}
-            className={cn(wrapper, disabled && "cursor-not-allowed")}
+            className={cn("ui-press", wrapper, disabled && "cursor-not-allowed")}
           >
-            <span className={node}>
-              <SeatAvatar
-                seed={avatarSeed}
-                id={point.id}
-                className="size-12 shrink-0"
-              />
-              <span className="tabular absolute -bottom-1 left-1/2 grid h-4 min-w-5 -translate-x-1/2 place-items-center rounded border border-ink-line bg-ink text-[10px] leading-none text-vellum">
-                {toDisplaySeatNumber(point.id)}
-              </span>
-            </span>
-            {badges}
+            {portrait}
+            <SeatBadges mark={mark} />
           </button>
         ) : (
           <div
@@ -212,20 +192,33 @@ function Ring({
             style={style}
             className={wrapper}
           >
-            <span aria-hidden className={node}>
-              <SeatAvatar
-                seed={avatarSeed}
-                id={point.id}
-                className="size-12 shrink-0"
-              />
-              <span className="tabular absolute -bottom-1 left-1/2 grid h-4 min-w-5 -translate-x-1/2 place-items-center rounded border border-ink-line bg-ink text-[10px] leading-none text-vellum">
-                {toDisplaySeatNumber(point.id)}
-              </span>
-            </span>
-            {badges}
+            {portrait}
+            <SeatBadges mark={mark} />
           </div>
         );
       })}
     </div>
+  );
+}
+
+export function SeatBadges({ mark }: { mark: SeatRingMark }) {
+  return (
+    <>
+      {mark.isLeader && (
+        <span aria-hidden className="absolute -top-1 -left-1 grid size-[18px] place-items-center rounded-full border border-ink bg-brass text-on-brass">
+          <Crown className="size-3" />
+        </span>
+      )}
+      {mark.status === "acting" && (
+        <span aria-hidden className="absolute -right-1 -bottom-1 grid size-[18px] place-items-center rounded-full border border-brass bg-ink text-brass">
+          <CircleDot className="size-3" />
+        </span>
+      )}
+      {mark.status === "done" && (
+        <span aria-hidden className="absolute -right-1 -bottom-1 grid size-[18px] place-items-center rounded-full border border-ink bg-loyal-fill text-on-loyal">
+          <Check className="size-3" />
+        </span>
+      )}
+    </>
   );
 }
