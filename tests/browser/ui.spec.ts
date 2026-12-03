@@ -223,7 +223,7 @@ for (const locale of ["zh", "en"] as const) {
           const countBox = (await count.boundingBox())!;
           expect(firstSeat.y).toBeGreaterThan(countBox.y + countBox.height);
         }
-        if (width >= 640) await expect(page.locator(".round-table-art").first()).toHaveCSS("background-image", /round-table\.png/);
+        if (width >= 640) await expect(page.locator(".round-table-art").first()).toHaveCSS("background-image", /round-table\.webp/);
         await expect(page.getByRole("button", { name: msg.setup.submit, exact: true })).toHaveCSS("background-image", /linear-gradient/);
         await expect(page.getByRole("button", { name: msg.setup.submit, exact: true })).toHaveCSS("border-top-width", "1px");
         if (width >= 1280) {
@@ -294,7 +294,7 @@ for (const locale of ["zh", "en"] as const) {
         await page.screenshot({ path: `test-results/ui/identity-${locale}-${width}.png`, fullPage: true });
         await page.getByRole("button", { name: msg.role.flipToFront, exact: true }).click();
         await expect(page.locator("[data-role-art]")).toHaveCount(1);
-        await expect(page.locator(".role-portrait")).toHaveCSS("background-image", /role-portraits\.png/);
+        await expect(page.locator(".role-portrait")).toHaveCSS("background-image", /role-portraits\.webp/);
         await page.screenshot({ path: `test-results/ui/identity-revealed-${locale}-${width}.png`, fullPage: true });
         await page.getByRole("button", { name: msg.role.flipToBack, exact: true }).click();
         await expect(page.locator("[data-role-art]")).toHaveCount(0);

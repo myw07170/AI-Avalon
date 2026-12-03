@@ -10,7 +10,7 @@
 | round-table.png | 1254 × 1254 | 现有圆桌区域内裁切 |
 | castle-sidebar.png | 1024 × 1536 | 展开的桌面侧栏底部背景 |
 
-静态清单和角色坐标：src/lib/art-assets.ts。图集通过 CSS 固定坐标展示，保持原图、不另行切图。
+静态清单和角色坐标：src/lib/art-assets.ts。网页加载同名的无损 WebP，原始 PNG 仍可从表中列出的路径访问。图集通过 CSS 固定坐标展示。
 公共头像按独立的 avatarSeed + seat id 排列，既不读取角色，也不读取发牌 seed。恢复继续使用存档已有的 avatarSeed。
 角色图集从左到右、从上到下：MERLIN、PERCIVAL、LOYAL_SERVANT、MORGANA、ASSASSIN、MORDRED、OBERON、MINION。仅在自己的身份揭示、观战者已翻牌、终局或公开教程内展示。
 
