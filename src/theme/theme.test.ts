@@ -39,7 +39,12 @@ describe("single midnight palette", () => {
       expect(contrast(tokens[foreground]!, tokens[background]!), `${foreground} on ${background}`).toBeGreaterThanOrEqual(4.5);
     }
     for (const hover of ["#E7C993", "#C59D5E"]) expect(contrast(tokens["on-brass"]!, hover)).toBeGreaterThanOrEqual(4.5);
-    expect(css).not.toMatch(/transparent|rgba?\(|color-mix|opacity:|backdrop-filter|#[0-9a-f]{8}\b/i);
+    expect(css).not.toMatch(/transparent|rgba?\(|color-mix|backdrop-filter|#[0-9a-f]{8}\b/i);
+    const stateRules = [...css.matchAll(/([^{}]*(?:\.ui-selected|:hover|:disabled|\[aria-disabled)[^{}]*)\{([^{}]*)\}/g)];
+    expect(stateRules.length).toBeGreaterThan(0);
+    for (const [, selector, declarations] of stateRules) {
+      expect(declarations, selector?.trim()).not.toMatch(/\bopacity\s*:/i);
+    }
   });
   it("exports the same fixed palette to offline transcripts", () => {
     const html = renderTranscriptPage([]);

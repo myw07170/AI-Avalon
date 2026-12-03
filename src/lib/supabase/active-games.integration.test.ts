@@ -173,22 +173,27 @@ describe("Watcha paid game starts", () => {
   it.each(["uncertain provider result", "database failure after consume"])("retries the original key after %s", async failure => {
     const start = makeStart();
     const gameId = start.snapshot.gameId;
-    const attempts = new Set<string>();
+    const chargedKeys = new Set<string>();
+    let remaining = 5;
     const fetchMock = vi.fn(async (_url: string, options: RequestInit) => {
       const sent = JSON.parse(String(options.body));
       expect(sent).toMatchObject({ amount: 1, user_id: user, entitlement_id: "ent_test", idempotency_key: expect.any(String) });
-      const first = attempts.size === 0;
-      attempts.add(sent.idempotency_key);
+      const first = chargedKeys.size === 0;
+      if (!chargedKeys.has(sent.idempotency_key)) {
+        chargedKeys.add(sent.idempotency_key);
+        remaining -= sent.amount;
+      }
       if (first && failure === "uncertain provider result") throw new Error("request timed out");
       if (first && failure === "database failure after consume") {
         await db.query("update public.game_start_requests set watcha_ai_call_limit=0 where user_id=$1", [user]);
       }
-      return successfulCharge();
+      return Response.json({ consumed: 1, entitlement: { type: "quota", remaining } });
     });
     vi.stubGlobal("fetch", fetchMock);
     vi.spyOn(console, "warn").mockImplementation(() => {});
     vi.spyOn(console, "error").mockImplementation(() => {});
     expect((await startRoute(request("POST", start))).status).toBe(503);
+    expect(remaining).toBe(4);
     expect(await sessionCount()).toBe(0);
     const state = await (await GET(request("GET"))).json();
     expect(state.summary).toMatchObject({ gameId, chargePending: true });
@@ -198,7 +203,7 @@ describe("Watcha paid game starts", () => {
     expect((await retried.json()).snapshot.gameId).toBe(gameId);
     expect(await sessionCount()).toBe(1);
     expect(fetchMock).toHaveBeenCalledTimes(2);
-    expect(attempts.size).toBe(1);
+    expect(remaining).toBe(4);
   });
 });
 
