@@ -59,7 +59,7 @@ const gameAiModeAtom = atom<AiMode>("mock");
 export const recoverySummaryAtom = atom<ActiveGameSummary | null>(null);
 export const recoveryCheckedAtom = atom(false);
 export const recoveryBusyAtom = atom(false);
-const recoveryErrorCodeAtom = atom<string | null>(null);
+export const recoveryErrorCodeAtom = atom<string | null>(null);
 export const recoveryErrorAtom = atom(get => {
   const code = get(recoveryErrorCodeAtom);
   const copy = MESSAGES[get(localeAtom)].recovery;
@@ -72,11 +72,14 @@ export const recoveryErrorAtom = atom(get => {
   if (code === "LOCAL_UNAVAILABLE") return copy.localUnavailable;
   if (code === "API_KEY_REQUIRED") return copy.apiKeyRequired;
   if (code === "NO_GAME_CREDITS") return copy.noCredits;
+  if (code === "WATCHA_PENDING") return copy.chargePending;
+  if (code === "WATCHA_UNAVAILABLE") return MESSAGES[get(localeAtom)].auth.paidCreditsUnavailable;
   return copy.saveFailed;
 });
 
 function reportSaveError(set: Setter, error: unknown) {
   set(recoveryErrorCodeAtom, error instanceof SaveError ? error.code : error instanceof InvalidActiveGameSnapshot ? "INVALID_SAVE" : "SAVE_UNAVAILABLE");
+  if (error instanceof SaveError && error.code === "NO_GAME_CREDITS") window.dispatchEvent(new Event(GAME_CREDITS_CHANGED_EVENT));
 }
 
 /** The full snapshot stays private to the driver, never a component-readable atom. */
@@ -175,6 +178,7 @@ export const resumeSavedGameAtom = atom(null, async (get, set, input: { gameId: 
   if (get(recoveryBusyAtom)) return;
   const persistence = get(persistenceAtom);
   if (!persistence) return;
+  const chargePending = get(recoverySummaryAtom)?.chargePending;
   // Resume can do network I/O before entering the game loop. Unlock from the click.
   set(unlockVoiceAtom);
   set(recoveryBusyAtom, true);
@@ -203,6 +207,7 @@ export const resumeSavedGameAtom = atom(null, async (get, set, input: { gameId: 
     set(revealedSeatsAtom, new Set(snapshot.revealedSeats));
     set(paceMsAtom, snapshot.paceMs);
     set(recoverySummaryAtom, null);
+    if (chargePending) window.dispatchEvent(new Event(GAME_CREDITS_CHANGED_EVENT));
     if (snapshot.checkpoint.state.phase === "GAME_OVER") {
       set(runStatusAtom, "finished");
       await set(retryFinishAtom);

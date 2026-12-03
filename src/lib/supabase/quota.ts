@@ -1,8 +1,5 @@
 import { createSupabaseAdminClient } from "./route";
-
-export interface CreditsSnapshot {
-  gamesRemaining: number;
-}
+import type { CreditsSnapshot } from "@/lib/credits/model";
 
 export class QuotaError extends Error {
   constructor(
@@ -78,7 +75,7 @@ export async function recordUserAiCall(userId: string, sessionId: string): Promi
   return data;
 }
 
-export async function readUserCredits(userId: string): Promise<CreditsSnapshot> {
+export async function readUserCredits(userId: string): Promise<Pick<CreditsSnapshot, "gamesRemaining">> {
   const supabase = createSupabaseAdminClient();
   const { error: insertError } = await supabase
     .from("user_credits")

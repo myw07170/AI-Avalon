@@ -1,11 +1,11 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { createContext, useContext } from "react";
 import type { User } from "@supabase/supabase-js";
 import { isClientAuthRequired } from "@/lib/supabase/config";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
-import type { CreditsSnapshot } from "@/lib/supabase/quota";
+import { creditsSnapshotSchema, type CreditsSnapshot } from "@/lib/credits/model";
 import { GAME_CREDITS_CHANGED_EVENT } from "@/lib/credits/events";
 import { useMessages } from "@/i18n/useMessages";
 import { AppHeader } from "@/components/AppHeader";
@@ -39,12 +39,18 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
   const [creditsLoading, setCreditsLoading] = useState(false);
   const [creditsError, setCreditsError] = useState<string | null>(null);
   const [loading, setLoading] = useState(isClientAuthRequired);
+  const creditOwner = useRef<string | null>(null);
+  const creditRequest = useRef<AbortController | null>(null);
 
   const refreshCredits = useCallback(async () => {
+    if (!creditOwner.current) return;
+    creditRequest.current?.abort();
+    const request = new AbortController();
+    creditRequest.current = request;
     setCreditsLoading(true);
     setCreditsError(null);
     try {
-      const response = await fetch("/api/credits", { cache: "no-store" });
+      const response = await fetch("/api/credits", { cache: "no-store", signal: request.signal });
       const body: unknown = await response.json().catch(() => null);
 
       if (!response.ok) {
@@ -58,24 +64,19 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
         throw new Error(detail);
       }
 
-      if (
-        typeof body === "object" &&
-        body !== null &&
-        "gamesRemaining" in body &&
-        typeof body.gamesRemaining === "number"
-      ) {
-        setCredits({
-          gamesRemaining: body.gamesRemaining,
-        });
-        return;
-      }
-
-      throw new Error(msg.auth.creditsUnavailable);
+      const parsed = creditsSnapshotSchema.safeParse(body);
+      if (!parsed.success) throw new Error(msg.auth.creditsUnavailable);
+      if (!request.signal.aborted) setCredits(parsed.data);
     } catch (error) {
-      setCredits(null);
-      setCreditsError(error instanceof Error ? error.message : msg.auth.creditsUnavailable);
+      if (!request.signal.aborted) {
+        setCredits(null);
+        setCreditsError(error instanceof Error ? error.message : msg.auth.creditsUnavailable);
+      }
     } finally {
-      setCreditsLoading(false);
+      if (creditRequest.current === request) {
+        creditRequest.current = null;
+        setCreditsLoading(false);
+      }
     }
   }, [msg.auth.creditsUnavailable]);
 
@@ -88,28 +89,32 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
 
     const scheduleCreditsRefresh = () => {
       window.setTimeout(() => {
-        void refreshCredits();
+        if (!cancelled) void refreshCredits();
       }, 0);
     };
+
+    function setSession(nextUser: User | null) {
+      const nextOwner = nextUser?.id ?? null;
+      if (nextOwner !== creditOwner.current) {
+        creditRequest.current?.abort();
+        creditRequest.current = null;
+        creditOwner.current = nextOwner;
+        setCredits(null);
+        setCreditsError(null);
+        setCreditsLoading(false);
+      }
+      setUser(nextUser);
+      if (nextUser) scheduleCreditsRefresh();
+      setLoading(false);
+    }
 
     async function initializeSession() {
       const { data } = await supabase.auth.getUser();
       if (cancelled) return;
-      setUser(data.user);
-      if (data.user) scheduleCreditsRefresh();
-      setLoading(false);
+      setSession(data.user);
 
       const { data: subscription } = supabase.auth.onAuthStateChange((_event, session) => {
-        const nextUser = session?.user ?? null;
-        setUser(nextUser);
-        if (nextUser) {
-          scheduleCreditsRefresh();
-        } else {
-          setCredits(null);
-          setCreditsError(null);
-          setCreditsLoading(false);
-        }
-        setLoading(false);
+        if (!cancelled) setSession(session?.user ?? null);
       });
       unsubscribe = () => subscription.subscription.unsubscribe();
     }
@@ -123,6 +128,7 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
 
     return () => {
       cancelled = true;
+      creditRequest.current?.abort();
       unsubscribe?.();
       window.removeEventListener(GAME_CREDITS_CHANGED_EVENT, handleCreditsChanged);
     };

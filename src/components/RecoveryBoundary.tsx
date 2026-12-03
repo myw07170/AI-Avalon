@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { useAtomValue, useSetAtom } from "jotai";
 import { useOptionalAuthSession } from "@/components/account/AuthGate";
+import { CreditPurchase } from "@/components/account/CreditPurchase";
 import { useMessages } from "@/i18n/useMessages";
 import { toDisplaySeatNumber } from "@/lib/seat-number";
 import { useLocale } from "@/i18n/useMessages";
@@ -10,7 +11,7 @@ import { History, ArrowRight } from "lucide-react";
 import { AppHeader } from "./AppHeader";
 import {
   initializeRecoveryAtom, disposeRecoveryAtom, refreshRecoveryAtom, recoveryCheckedAtom,
-  recoveryBusyAtom, recoverySummaryAtom, recoveryErrorAtom, resumeSavedGameAtom,
+  recoveryBusyAtom, recoverySummaryAtom, recoveryErrorAtom, recoveryErrorCodeAtom, resumeSavedGameAtom,
   abandonSavedGameAtom, runStatusAtom, retryFinishAtom,
 } from "@/store/game";
 
@@ -24,6 +25,8 @@ export function RecoveryBoundary({ children }: { children: React.ReactNode }) {
   const checked = useAtomValue(recoveryCheckedAtom);
   const busy = useAtomValue(recoveryBusyAtom);
   const error = useAtomValue(recoveryErrorAtom);
+  const errorCode = useAtomValue(recoveryErrorCodeAtom);
+  const summary = useAtomValue(recoverySummaryAtom);
   const status = useAtomValue(runStatusAtom);
   const finish = useSetAtom(retryFinishAtom);
   const msg = useMessages();
@@ -44,9 +47,11 @@ export function RecoveryBoundary({ children }: { children: React.ReactNode }) {
     {error && <><p role="alert">{error}</p><button className={buttonClass} onClick={() => void refresh()}>{msg.recovery.retry}</button></>}
   </main></>;
   return <>
-    {error && <div role="alert" className="mx-auto mt-4 flex max-w-3xl flex-wrap items-center gap-3 rounded-lg border border-mordred-line bg-ink-raised p-4 text-sm">
+    {error && !(errorCode === "WATCHA_PENDING" && summary?.chargePending) && <div role="alert" className="mx-auto mt-4 flex max-w-3xl flex-wrap items-center gap-3 rounded-lg border border-mordred-line bg-ink-raised p-4 text-sm">
       <p>{error}</p>
-      <button className={buttonClass} onClick={() => void (status === "finished" ? finish() : refresh())}>{status === "finished" ? msg.recovery.retryFinish : msg.recovery.retry}</button>
+      {errorCode === "NO_GAME_CREDITS" ? <CreditPurchase /> : (
+        <button className={buttonClass} onClick={() => void (status === "finished" ? finish() : refresh())}>{status === "finished" ? msg.recovery.retryFinish : msg.recovery.retry}</button>
+      )}
     </div>}
     {children}
   </>;
@@ -70,8 +75,9 @@ export function RecoveryCard() {
       <div className="flex items-center gap-2.5">
         <History className="size-4 text-brass" aria-hidden />
         <h2 className="text-base font-medium">{msg.recovery.title}</h2>
-        <span className="rounded-full bg-brass-soft px-2 py-1 text-[10px] text-brass">{msg.ui.pending}</span>
+        <span className="rounded-full bg-brass-soft px-2 py-1 text-[10px] text-brass">{summary.chargePending ? msg.recovery.awaitingCharge : msg.ui.pending}</span>
       </div>
+      {summary.chargePending && <p className="mt-2 text-sm text-muted" role="status">{msg.recovery.chargePending}</p>}
       {summary.compatible ? <>
         <p className="mt-2 text-sm text-muted">{msg.recovery.players(summary.playerCount)} · {summary.humanSeat === null ? msg.recovery.spectator : msg.recovery.player(toDisplaySeatNumber(summary.humanSeat))} · {msg.table.phase[summary.phase]}</p>
         <p className="mt-1 text-xs text-muted">{msg.recovery.saved} {new Date(summary.savedAt).toLocaleString(locale === "zh" ? "zh-CN" : "en-US")}</p>
@@ -82,8 +88,8 @@ export function RecoveryCard() {
       </> : <p className="mt-2 text-sm">{msg.recovery.invalid}</p>}
     </div>
     <div className="flex flex-wrap items-center gap-2 sm:flex-col sm:items-stretch">
-      {summary.compatible && <button className="ui-button ui-button-primary" disabled={summary.needsApiKey && !apiKey.trim()} onClick={continueGame}>{summary.occupied ? msg.recovery.takeover : msg.recovery.resume}<ArrowRight className="size-4" aria-hidden /></button>}
-      <button className="min-h-11 rounded-lg px-3 text-xs text-muted transition-colors hover:text-mordred" onClick={() => void abandon(summary.gameId)}>{msg.recovery.abandon}</button>
+      {summary.compatible && <button className="ui-button ui-button-primary" disabled={summary.needsApiKey && !apiKey.trim()} onClick={continueGame}>{summary.chargePending ? msg.recovery.retryStart : summary.occupied ? msg.recovery.takeover : msg.recovery.resume}<ArrowRight className="size-4" aria-hidden /></button>}
+      {!summary.chargePending && <button className="min-h-11 rounded-lg px-3 text-xs text-muted transition-colors hover:text-mordred" onClick={() => void abandon(summary.gameId)}>{msg.recovery.abandon}</button>}
     </div>
   </section>;
 }
