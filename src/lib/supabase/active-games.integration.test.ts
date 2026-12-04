@@ -22,6 +22,7 @@ vi.mock("./auth", () => ({
 }));
 import { GET, PUT, DELETE } from "@/app/api/active-game/route";
 import { POST as resumeRoute } from "@/app/api/active-game/resume/route";
+import { PUT as heartbeatRoute } from "@/app/api/active-game/lease/route";
 import { POST as finishRoute } from "@/app/api/active-game/finish/route";
 import { POST as voiceRoute } from "@/app/api/tts/route";
 import { POST as startRoute } from "@/app/api/game-sessions/route";
@@ -367,5 +368,33 @@ describe("active game SQL and authenticated routes", () => {
     const row = await db.query<{ status: string; review_snapshot: unknown }>("select status, review_snapshot from public.game_sessions where id=$1", [first.snapshot.gameSessionId]);
     expect(row.rows[0]!.status).toBe("ended");
     expect(row.rows[0]!.review_snapshot).toBeTruthy();
+  });
+  it("negotiates empty save and heartbeat responses while preserving recovery and conflicts", async () => {
+    const first = (await startActiveGame(user, { snapshot: savedGame(), writerId: crypto.randomUUID() }))!;
+    const rng = createRng(first.snapshot.rngState);
+    const final = await runGame({ state: first.snapshot.checkpoint.state, rng, client: createMockAiClient(rng) });
+    const snapshot = { ...first.snapshot, checkpoint: { state: final, batch: null }, rngState: rng.getState() };
+    const handle = { ...first.handle, revision: 1 };
+    const save = { handle, snapshot };
+    for (const [put, body] of [[PUT, save], [heartbeatRoute, handle]] as const) {
+      const legacy = await put(request("PUT", body));
+      expect(legacy.status).toBe(200);
+      expect(await legacy.json()).toMatchObject({ snapshot, handle });
+      const minimal = request("PUT", body);
+      minimal.headers.set("Prefer", "return=minimal");
+      const response = await put(minimal);
+      expect(response.status).toBe(204);
+      expect(response.headers.get("Preference-Applied")).toBe("return=minimal");
+      expect((await response.arrayBuffer()).byteLength).toBe(0);
+    }
+    const resumed = await resumeRoute(request("POST", { gameId: handle.gameId, writerId: crypto.randomUUID(), takeover: true }));
+    expect((await resumed.json()).snapshot).toEqual(snapshot);
+    for (const [put, body] of [[PUT, save], [heartbeatRoute, handle]] as const) {
+      const stale = request("PUT", body);
+      stale.headers.set("Prefer", "return=minimal");
+      const response = await put(stale);
+      expect(response.status).toBe(409);
+      expect(await response.json()).toEqual({ code: "GAME_CONFLICT" });
+    }
   });
 });

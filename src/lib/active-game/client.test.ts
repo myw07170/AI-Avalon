@@ -51,6 +51,23 @@ describe("local saves and writer ownership", () => {
     await expect(client.flush()).rejects.toMatchObject({ code: "SAVE_UNAVAILABLE" });
     client.stop();
   });
+  it("requests minimal cloud writes and accepts both server response formats", async () => {
+    vi.useFakeTimers();
+    const client = new ActiveGamePersistence("user-1", new MemoryStorage());
+    const snapshot = savedGame();
+    const handle = { gameId: snapshot.gameId, writerId: client.writerId, epoch: 1, revision: 0 };
+    const fetchMock = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(Response.json({ snapshot, handle }))
+      .mockResolvedValueOnce(new Response(null, { status: 204 }))
+      .mockResolvedValueOnce(Response.json({ snapshot, handle: { ...handle, revision: 1 } }));
+    vi.stubGlobal("fetch", fetchMock);
+    await client.start(snapshot);
+    await client.save(snapshot);
+    await client.heartbeat();
+    const preferences = fetchMock.mock.calls.map(([, init]) => new Headers(init?.headers).get("Prefer"));
+    expect(preferences).toEqual([null, "return=minimal", "return=minimal"]);
+    client.stop();
+  });
   it("storage denial fails local play instead of claiming it was saved", async () => {
     const storage = new MemoryStorage();
     vi.spyOn(storage, "setItem").mockImplementation(() => { throw new Error("denied"); });

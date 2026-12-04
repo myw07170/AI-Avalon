@@ -26,10 +26,14 @@ export class ActiveGamePersistence {
       this.storage = { length: 0, getItem: unavailable, setItem: unavailable, removeItem: unavailable, clear: unavailable, key: unavailable };
     }
   }
-  private async request(path: string, method = "GET", body?: unknown) {
+  private async request(path: string, method = "GET", body?: unknown, preferMinimal = false) {
     let response: Response;
-    try { response = await fetch(path, { method, cache: "no-store", ...(body === undefined ? {} : { headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }) }); }
+    const headers = new Headers();
+    if (body !== undefined) headers.set("Content-Type", "application/json");
+    if (preferMinimal) headers.set("Prefer", "return=minimal");
+    try { response = await fetch(path, { method, cache: "no-store", headers, body: JSON.stringify(body) }); }
     catch { throw new SaveError("SAVE_UNAVAILABLE"); }
+    if (response.status === 204) return null;
     const result = await response.json().catch(() => null);
     if (!response.ok) throw new SaveError(result?.code ?? "SAVE_UNAVAILABLE");
     return result;
@@ -112,7 +116,7 @@ export class ActiveGamePersistence {
     const job = this.queue.then(async () => {
       if (this.failure) throw this.failure;
       if (this.stopped) throw new SaveError("GAME_CONFLICT");
-      if (this.owner) await this.request("/api/active-game", "PUT", { snapshot, handle: next.handle });
+      if (this.owner) await this.request("/api/active-game", "PUT", { snapshot, handle: next.handle }, true);
       else await this.localLock(() => { this.verifyLocal(next); this.write(next); });
     });
     this.queue = job.catch(error => { this.failure = error; });
@@ -131,7 +135,7 @@ export class ActiveGamePersistence {
   }
   async heartbeat() {
     if (!this.envelope || this.stopped) return;
-    if (this.owner) await this.request("/api/active-game/lease", "PUT", this.envelope.handle);
+    if (this.owner) await this.request("/api/active-game/lease", "PUT", this.envelope.handle, true);
     else await this.localLock(() => {
       this.verifyLocal(this.envelope!);
       const current = this.backup()!;
