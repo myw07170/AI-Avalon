@@ -125,7 +125,7 @@ function Screen() {
       </Dialog.Content>
     </Dialog.Portal>}
   </Dialog.Root>;
-  return lobby && session ? <ReviewHistoryProvider key={session.user.id}>{shell}</ReviewHistoryProvider> : shell;
+  return lobby && session ? <ReviewHistoryProvider key={session.user.id} drawerOpen={menuOpen}>{shell}</ReviewHistoryProvider> : shell;
 }
 
 /** 圆桌和回合操作区共享组队与刺杀草稿。 */

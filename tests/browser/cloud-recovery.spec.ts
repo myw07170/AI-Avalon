@@ -72,14 +72,14 @@ async function signIn(page: Page) {
   await expect(page.getByRole("button", { name: "入座", exact: true })).toBeVisible();
 }
 
-test("a page refreshes an expiring auth cookie before the next API request", async ({ context }) => {
+test("a page refreshes an expiring auth cookie before the next API request", async ({ context, baseURL }) => {
   const session = {
     access_token: token(10), refresh_token: "test-refresh-token", token_type: "bearer",
     expires_at: Math.floor(Date.now() / 1000) + 10, expires_in: 10, user: testUser,
   };
   const name = "sb-127-auth-token";
   const value = `base64-${Buffer.from(JSON.stringify(session)).toString("base64url")}`;
-  await context.addCookies([{ name, value, url: "http://127.0.0.1:3107" }]);
+  await context.addCookies([{ name, value, url: baseURL! }]);
   const artwork = await context.request.get("/art/round-table.png");
   expect(artwork.status()).toBe(200);
   expect(artwork.headers()["set-cookie"]).toBeUndefined();
@@ -155,14 +155,19 @@ test("two browsers recover the same platform session, take over, and keep the or
 test("desktop history and the mobile drawer share requests and deletions", async ({ page }) => {
   const review = {
     id: "d6d8a139-bae0-4920-b82f-ebf0157e85d2", endedAt: "2026-02-01T12:00:00Z",
-    playerCount: 5, humanSeat: null, winner: "GOOD", winReason: "ASSASSIN_MISSED",
+    playerCount: 5, humanSeat: null, winner: "GOOD", winReason: "ASSASSINATION_MISS",
     goodScore: 3, evilScore: 1, aiCallsUsed: 25,
   };
   let reads = 0;
   let deleted = false;
+  let failNextRead = false;
   await page.route("**/api/active-game", route => route.fulfill({ json: { summary: null } }));
   await page.route("**/api/game-sessions", route => {
     reads++;
+    if (failNextRead) {
+      failNextRead = false;
+      return route.fulfill({ status: 503, json: {} });
+    }
     return route.fulfill({ json: { reviews: deleted ? [] : [review] } });
   });
   await page.route(`**/api/game-sessions/${review.id}/review`, route => {
@@ -189,6 +194,13 @@ test("desktop history and the mobile drawer share requests and deletions", async
   await expect(page.getByText("remote 对局结束后会自动保存到这里。")).toBeVisible();
   await expect(entry).toHaveCount(0);
   expect(reads).toBe(2);
+  failNextRead = true;
+  await page.evaluate(() => window.dispatchEvent(new Event("avalon:game-reviews-changed")));
+  await expect(page.locator("aside").getByRole("alert")).toBeVisible();
+  await page.setViewportSize({ width: 390, height: 850 });
+  await page.getByRole("button", { name: "打开菜单" }).click();
+  await expect(drawer.getByText("remote 对局结束后会自动保存到这里。")).toBeVisible();
+  expect(reads).toBe(4);
 });
 
 test("offers checkout from account credits and a rejected start, then refreshes on return", async ({ browser }) => {

@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { GAME_REVIEWS_CHANGED_EVENT } from "@/lib/credits/events";
 import type { ReviewSummary } from "@/lib/reviews";
 
@@ -13,14 +13,16 @@ interface ReviewHistory {
 
 const HistoryContext = createContext<ReviewHistory | null>(null);
 
-export function ReviewHistoryProvider({ children }: { children: ReactNode }) {
+export function ReviewHistoryProvider({ children, drawerOpen }: { children: ReactNode; drawerOpen: boolean }) {
   const [reviews, setReviews] = useState<ReviewSummary[]>([]);
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
+  const retryFailed = useRef<(() => void) | null>(null);
 
   useEffect(() => {
     let current: AbortController | undefined;
     async function refresh() {
+      retryFailed.current = null;
       current?.abort();
       const request = new AbortController();
       current = request;
@@ -37,6 +39,7 @@ export function ReviewHistoryProvider({ children }: { children: ReactNode }) {
           console.warn("[AccountSidebar] 历史复盘读取失败：", error);
           setReviews([]);
           setFailed(true);
+          retryFailed.current = refresh;
         }
       } finally {
         if (!request.signal.aborted) setLoading(false);
@@ -48,8 +51,13 @@ export function ReviewHistoryProvider({ children }: { children: ReactNode }) {
       window.clearTimeout(timer);
       window.removeEventListener(GAME_REVIEWS_CHANGED_EVENT, refresh);
       current?.abort();
+      retryFailed.current = null;
     };
   }, []);
+
+  useEffect(() => {
+    if (drawerOpen) retryFailed.current?.();
+  }, [drawerOpen]);
 
   function removeReview(id: string) {
     setReviews(list => list.filter(review => review.id !== id));
