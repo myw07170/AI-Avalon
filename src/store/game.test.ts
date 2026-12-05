@@ -17,7 +17,10 @@ import { describeGameOver } from "@/components/review/game-over-model";
 import type { AiDecisionKind, AiDecisionRequest, GameAction, PlayerId } from "@/lib/game/types";
 import { createMockAiClient } from "@/lib/ai/mock";
 import type { HumanTurn } from "@/lib/ai/orchestrator";
+import { SpeechPlayer } from "@/lib/tts/playback";
 import {
+  advanceSpeechAtom,
+  activeSpeechAtom,
   aiModeAtom,
   createGameAtom,
   DEFAULT_AI_MODE,
@@ -29,6 +32,7 @@ import {
   isSpectatingAtom,
   liveDecisionsAtom,
   mySeatAtom,
+  nextSpeechAtom,
   paceMsAtom,
   pausedAtom,
   resetGameAtom,
@@ -127,6 +131,7 @@ describe("interrupted remote games", () => {
     failAgain = false;
     const retry = store.set(retryAiTurnAtom);
     for (let n = 0; n < MAX_TICKS && store.get(runStatusAtom) === "running"; n++) {
+      advanceReadySpeech(store);
       const turn = store.get(humanTurnAtom);
       if (turn) store.set(submitActionAtom, turn.legalActions[0]!);
       await tick();
@@ -163,7 +168,7 @@ describe("interrupted remote games", () => {
       }
       return Response.json(await mock.decide(req));
     });
-    await store.set(runGameAtom);
+    await drive(store, store.set(runGameAtom));
     expect(store.get(runStatusAtom)).toBe("interrupted");
     expect(voteCalls.size).toBe(5);
     const before = new Map(voteCalls);
@@ -181,9 +186,97 @@ describe("interrupted remote games", () => {
   });
 });
 
+it.each(["PROVIDER_TIMEOUT", "AI_CALL_LIMIT"])("makes generated speeches playable after %s", async code => {
+  vi.stubGlobal("window", {});
+  const firstAudio = Promise.withResolvers<boolean>();
+  const secondAudio = Promise.withResolvers<boolean>();
+  const thirdAnswer = Promise.withResolvers<void>();
+  const play = vi.spyOn(SpeechPlayer.prototype, "play").mockImplementation((speech, _signal, onPlaying) => {
+    onPlaying();
+    if (speech.seq === 0) return firstAudio.promise;
+    if (speech.seq === 1) return secondAudio.promise;
+    return Promise.resolve(true);
+  });
+  const store = createStore();
+  store.set(aiModeAtom, "remote");
+  store.set(paceMsAtom, 0);
+  store.set(createGameAtom, { config: createConfig(5, { seed: 42 }), avatarSeed: AVATAR_SEED, humanSeat: null });
+  const client = createMockAiClient(createRng(42));
+  const requests: AiDecisionRequest<AiDecisionKind>[] = [];
+  let failed = false;
+  vi.stubGlobal("fetch", async (_url: string, init: RequestInit) => {
+    const req: AiDecisionRequest<AiDecisionKind> = JSON.parse(init.body as string);
+    requests.push(req);
+    if (req.view.speeches.length === 2) await thirdAnswer.promise;
+    if (req.view.speeches.length === 3 && !failed) {
+      failed = true;
+      return Response.json({ code }, { status: code === "PROVIDER_TIMEOUT" ? 502 : 429 });
+    }
+    return Response.json(await client.decide(req));
+  });
+
+  const run = store.set(runGameAtom);
+  try {
+    await vi.waitFor(() => expect(requests).toHaveLength(3));
+    expect(requests[2]?.view.speeches).toEqual(store.get(gameStateAtom)?.speeches);
+    expect(store.get(viewAtom)?.speeches).toHaveLength(1);
+    expect(store.get(liveDecisionsAtom)).toHaveLength(1);
+    expect(store.get(nextSpeechAtom)).toEqual({ seq: 1, enabled: false });
+    expect(play).toHaveBeenCalledTimes(1);
+
+    firstAudio.resolve(true);
+    await vi.waitFor(() => expect(store.get(nextSpeechAtom)?.enabled).toBe(true));
+    expect(store.get(viewAtom)?.speeches).toHaveLength(1);
+    expect(play).toHaveBeenCalledTimes(1);
+    void store.set(advanceSpeechAtom, 1);
+    await store.set(advanceSpeechAtom, 1);
+    expect(store.get(viewAtom)?.speeches).toHaveLength(2);
+    expect(play).toHaveBeenCalledTimes(2);
+
+    secondAudio.resolve(true);
+    await vi.waitFor(() => expect(store.get(activeSpeechAtom)).toBeNull());
+    expect(store.get(nextSpeechAtom)).toEqual({ seq: 2, enabled: false });
+    await store.set(advanceSpeechAtom, 2);
+    expect(store.get(viewAtom)?.speeches).toHaveLength(2);
+    thirdAnswer.resolve();
+
+    await vi.waitFor(() => expect(store.get(errorAtom)).toContain(code));
+    expect(store.get(runStatusAtom)).toBe(code === "PROVIDER_TIMEOUT" ? "interrupted" : "running");
+    expect(store.get(nextSpeechAtom)).toEqual({ seq: 2, enabled: true });
+    store.set(togglePauseAtom);
+    expect(store.get(nextSpeechAtom)?.enabled).toBe(false);
+    store.set(togglePauseAtom);
+    expect(store.get(nextSpeechAtom)?.enabled).toBe(true);
+    expect(play).toHaveBeenCalledTimes(2);
+    await store.set(advanceSpeechAtom, 2);
+    expect(store.get(viewAtom)?.speeches).toHaveLength(3);
+    await run;
+    if (code === "AI_CALL_LIMIT") {
+      expect(store.get(runStatusAtom)).toBe("error");
+      return;
+    }
+    const retry = store.set(retryAiTurnAtom);
+    await vi.waitFor(() => expect(requests.length).toBeGreaterThanOrEqual(5));
+    expect(requests[4]).toEqual(requests[3]);
+    store.set(resetGameAtom);
+    await retry;
+  } finally {
+    store.set(resetGameAtom);
+    firstAudio.resolve(true);
+    secondAudio.resolve(true);
+    thirdAnswer.resolve();
+  }
+});
+
 afterEach(() => {
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
+
+function advanceReadySpeech(store: Store) {
+  const next = store.get(nextSpeechAtom);
+  if (next?.enabled) void store.set(advanceSpeechAtom, next.seq);
+}
 
 /** 第一个合法动作。组队那一项是 legal.ts 给的模板队伍，本身就合法 */
 function firstLegal(turn: HumanTurn): GameAction {
@@ -211,6 +304,7 @@ async function drive(
   run.then(done, done);
 
   for (let i = 0; i < MAX_TICKS && !settled; i += 1) {
+    advanceReadySpeech(store);
     const turn = store.get(humanTurnAtom);
     if (turn) {
       if (pauseWhen(turn)) return turn;
@@ -696,7 +790,7 @@ describe("重入闸门", () => {
 // 观战
 // ---------------------------------------------------------------------------
 
-/** 一局全 AI。没有人类座位，所以不需要 drive 去替谁点按钮 */
+/** 一局全 AI。只需推进发言即可跑到终局。 */
 function spectate(playerCount = 5, seed = 42): Store {
   return newStore(playerCount, seed, null);
 }
@@ -767,7 +861,7 @@ describe("观战：跑得完，且心证是实时的", () => {
     const store = spectate();
 
     expect(store.get(runStatusAtom)).toBe("ready");
-    await store.set(runGameAtom);
+    await drive(store, store.set(runGameAtom));
 
     expect(store.get(runStatusAtom)).toBe("finished");
     expect(store.get(errorAtom)).toBeNull();
@@ -777,7 +871,7 @@ describe("观战：跑得完，且心证是实时的", () => {
 
   it("终局复盘对观战局也画得出，只是没有那一行「你是谁」", async () => {
     const store = spectate();
-    await store.set(runGameAtom);
+    await drive(store, store.set(runGameAtom));
 
     const brief = describeGameOver(store.get(viewAtom), store.get(reviewDecisionsAtom), zh);
     // 【这一条推翻了旧注释】"观战局走不到这里"曾经写在 GameOverBrief 上
@@ -791,7 +885,7 @@ describe("观战：跑得完，且心证是实时的", () => {
 
   it("liveDecisionsAtom：观战局边打边有，落座局恒空", async () => {
     const spectator = spectate();
-    await spectator.set(runGameAtom);
+    await drive(spectator, spectator.set(runGameAtom));
     expect(spectator.get(liveDecisionsAtom).length).toBeGreaterThan(0);
 
     // 【信息隔离的那道真闸】有人坐在桌上，对手的 reasoning 一条都不给
@@ -832,7 +926,7 @@ describe("观战：暂停闸", () => {
 
     store.set(togglePauseAtom);
     expect(store.get(pausedAtom)).toBe(false);
-    await run;
+    await drive(store, run);
     expect(store.get(runStatusAtom)).toBe("finished");
   });
 

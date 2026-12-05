@@ -162,7 +162,9 @@ export interface DecisionRecord {
 export interface OrchestratorHooks {
   /** Durable boundary, including answers received before a concurrent batch commits. */
   onCheckpoint?: (checkpoint: RunCheckpoint, committed?: DecisionRecord) => void | Promise<void>;
-  /** 每次 reduce 之后。UI 用它更新 gameStateAtom */
+  /** Wait before dispatching any requests for the prepared batch. */
+  beforeBatch?: () => void | Promise<void>;
+  /** 每次 reduce 并保存检查点后，驱动可以在此等待再进入下一步。 */
   onState?: (state: GameState) => void | Promise<void>;
   /** 每次 AI 决策后按提交顺序调用，并等待回调完成，以便驱动层控制节奏。 */
   onDecision?: (record: DecisionRecord) => void | Promise<void>;
@@ -416,6 +418,8 @@ export async function runGame(options: RunGameOptions): Promise<GameState> {
       ...(options.isolatedRng ? { seeds: awaiting.map(() => Math.floor(rng() * 4294967296)) } : {}) };
     const currentBatch = batch;
     await checkpoint();
+    await hooks?.beforeBatch?.();
+    signal?.throwIfAborted();
     // Observe every answer immediately, even when a human is still choosing.
     let accepting = true;
     await Promise.all(currentBatch.seats.map(async (playerId, index) => {

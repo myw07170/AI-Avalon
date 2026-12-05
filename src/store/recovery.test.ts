@@ -1,13 +1,13 @@
 import { createStore } from "jotai";
 import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
-import { MemoryStorage } from "@/lib/active-game/test-helpers";
+import { MemoryStorage, savedGame } from "@/lib/active-game/test-helpers";
 import { createConfig } from "@/lib/game";
 import { localeAtom } from "@/i18n/locale-atom";
 import {
   initializeRecoveryAtom, disposeRecoveryAtom, beginGameAtom, recoverySummaryAtom, recoveryCheckedAtom,
   recoveryErrorAtom, aiModeAtom, runStatusAtom, gameStateAtom, runGameAtom, humanTurnAtom,
   saveAndExitAtom, resumeSavedGameAtom, submitActionAtom, userLlmConfigAtom, revealAtom,
-  reviewDecisionsAtom, liveDecisionsAtom, paceMsAtom, togglePauseAtom, pausedAtom,
+  reviewDecisionsAtom, liveDecisionsAtom, paceMsAtom, togglePauseAtom, pausedAtom, advanceSpeechAtom, nextSpeechAtom, viewAtom,
 } from "./game";
 
 let storage: MemoryStorage;
@@ -33,7 +33,11 @@ describe("store recovery lifecycle", () => {
     await start();
     const gameId = JSON.parse(storage.getItem(key)!).snapshot.gameId;
     const run = store.set(runGameAtom);
-    for (let n = 0; n < 300 && !store.get(humanTurnAtom); n++) await tick();
+    for (let n = 0; n < 300 && !store.get(humanTurnAtom); n++) {
+      const next = store.get(nextSpeechAtom);
+      if (next?.enabled) await store.set(advanceSpeechAtom, next.seq);
+      await tick();
+    }
     const turn = store.get(humanTurnAtom)!;
     expect(turn).not.toBeNull();
     await store.set(saveAndExitAtom);
@@ -81,8 +85,38 @@ describe("store recovery lifecycle", () => {
     expect(store.get(gameStateAtom)?.phase).toBe("SETUP");
     expect(JSON.parse(storage.getItem(key)!).snapshot.locale).toBe("en");
     store.set(togglePauseAtom);
-    await run;
+    for (let n = 0; n < 400 && store.get(runStatusAtom) === "running"; n++) {
+      const next = store.get(nextSpeechAtom);
+      if (next?.enabled) await store.set(advanceSpeechAtom, next.seq);
+      await tick();
+    }
     expect(store.get(runStatusAtom)).toBe("finished");
+    await run;
+
     expect(storage.getItem(key)).toBeNull();
+  });
+  it("restores queued speeches before asking a human to speak", async () => {
+    // The first two turns are AI seats, followed by the human seat.
+    const leader = savedGame(23).checkpoint.state.currentLeaderId;
+    await start((leader + 2) % 5);
+    const run = store.set(runGameAtom);
+    await vi.waitFor(() => expect(store.get(nextSpeechAtom)).toEqual({ seq: 1, enabled: true }));
+    expect(store.get(humanTurnAtom)).toBeNull();
+    const generated = store.get(gameStateAtom)!.speeches;
+    expect(generated).toHaveLength(2);
+    await store.set(saveAndExitAtom);
+    await run;
+    const gameId = store.get(recoverySummaryAtom)!.gameId;
+
+    store.set(disposeRecoveryAtom);
+    store = createStore();
+    await store.set(initializeRecoveryAtom, null);
+    await store.set(resumeSavedGameAtom, { gameId });
+    await vi.waitFor(() => expect(store.get(nextSpeechAtom)?.enabled).toBe(true));
+    expect(store.get(humanTurnAtom)).toBeNull();
+    expect(store.get(viewAtom)?.speeches).toEqual(generated.slice(0, 1));
+    await store.set(advanceSpeechAtom, 1);
+    await vi.waitFor(() => expect(store.get(humanTurnAtom)?.kind).toBe("SPEECH"));
+    expect(store.get(humanTurnAtom)?.view.speeches).toEqual(generated);
   });
 });

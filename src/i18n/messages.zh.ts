@@ -513,6 +513,7 @@ export const zh = {
 
     // 以下是 SpeechFeed.tsx 的
     title: "发言",
+    nextSpeech: "下一个发言",
     empty: "还没有人开口。",
     silent: SILENT,
     /** 队长的选人说明需要与普通发言分开标记 */

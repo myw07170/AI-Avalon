@@ -36,7 +36,7 @@ export async function POST(request: Request): Promise<Response> {
       headers.set("Cache-Control", "private, no-store");
 
       const game = await activeGameCommand(userId, "verify", input.data.handle);
-      const state = game?.snapshot.checkpoint.state;
+      const state = game?.snapshot.presentedState ?? game?.snapshot.checkpoint.state;
       const latest = state?.speeches.at(-1);
       const player = state?.players.find(({ id }) => id === latest?.playerId);
       if (!latest || latest.seq !== input.data.seq || !player || player.isHuman) return respond(409);

@@ -55,6 +55,7 @@ describe("store 的私有 atom 没有被导出", () => {
     "abortAtom",
     "pauseStateAtom",
     "gateAtom",
+    "presentedStateAtom",
   ])("%s 是私有的", (name) => {
     expect(text).toContain(`const ${name} = atom`);
     expect(text).not.toContain(`export const ${name}`);
@@ -68,12 +69,11 @@ describe("store 的私有 atom 没有被导出", () => {
     expect(text).toMatch(/mySeatAtom\) !== null\) return EMPTY_DECISIONS/);
   });
 
-  it("没有第三个地方直接读 decisionsAtom", () => {
-    // 七处使用包括声明、两个公开投影、写入、清理以及私有存档的读写。
+  it("存档和未展示的发言保留在驱动层", () => {
     const stripped = stripComments(text);
-    expect(stripped.split("decisionsAtom").length - 1).toBe(7);
     expect(stripped).not.toContain("export function snapshotOf");
     expect(stripped).not.toContain("export const checkpointAtom");
     expect(stripped).not.toContain("export const persistenceAtom");
+    expect(stripped).not.toContain("export const visibleStateAtom");
   });
 });

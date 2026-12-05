@@ -41,7 +41,9 @@ export function SeatTable() {
   const msg = useMessages();
   const teamDraft = useOptionalTeamDraft();
   const assassinationDraft = useOptionalAssassinationDraft();
-  const thinking = view ? describeThinking(thinkingEntries, msg) : null;
+  const thinking = view && !speaking
+    ? describeThinking(thinkingEntries.filter(entry => view.awaitingPlayerIds.includes(entry.playerId)), msg)
+    : null;
   const thinkingSeconds = useElapsedSeconds(thinking?.startedAt ?? null);
   if (!view) return null;
 

@@ -1,11 +1,7 @@
 "use client";
 
 /**
- * 观战的节奏条：暂停 / 继续、四档速度。
- *
- * 【为什么只有观战需要它】落座时每一轮都会停在你的操作面板上，节奏由你自己定；
- * 观战没有任何一处会等人，一局要么太慢看不完、要么太快跟不上。这是观战屏上
- * 唯一可交互的东西（翻牌之外），少了它这一屏就是个只能干瞪眼的视频。
+ * 观战的节奏条：暂停 / 继续、非发言动作的四档速度。
  *
  * 【中止不从这里走】`abortAtom` 故意不导出（store 文件头）。这里给的是暂停，
  * 「退出观战」仍然走 resetGameAtom——那是唯一受控的出口。
@@ -13,13 +9,12 @@
 import { useAtom, useAtomValue, useSetAtom } from "jotai";
 import { useMessages } from "@/i18n/useMessages";
 import { cn } from "@/lib/utils";
-import { paceMsAtom, pausedAtom, runStatusAtom, togglePauseAtom } from "@/store/game";
+import { paceMsAtom, pausedAtom, togglePauseAtom } from "@/store/game";
 import { PACE_OPTIONS, paceKeyOf } from "./spectator-model";
 
 export function SpectatorBar() {
   const [paceMs, setPaceMs] = useAtom(paceMsAtom);
   const paused = useAtomValue(pausedAtom);
-  const status = useAtomValue(runStatusAtom);
   const togglePause = useSetAtom(togglePauseAtom);
   const msg = useMessages();
 
@@ -31,7 +26,6 @@ export function SpectatorBar() {
         type="button"
         onClick={() => togglePause()}
         aria-pressed={paused}
-        disabled={status === "interrupted"}
         className={cn(
           "ui-press min-h-11 rounded-lg border px-3 py-2 text-sm font-medium",
           paused

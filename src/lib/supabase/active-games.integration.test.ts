@@ -3,7 +3,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import { beforeAll, afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { savedGame } from "../active-game/test-helpers";
 import type { ActiveGameEnvelope, ActiveGameSnapshot } from "../active-game/snapshot";
-import { runGame } from "../ai/orchestrator";
+import { runGame, type DecisionRecord } from "../ai/orchestrator";
 import { createMockAiClient } from "../ai/mock";
 import { createRng } from "../game";
 
@@ -244,6 +244,43 @@ describe("authenticated speech synthesis", () => {
       await command("resume", { gameId: handle.gameId, writerId: crypto.randomUUID(), takeover: true });
       expect((await voiceRoute(request("POST", { handle, seq: 0 }))).status).toBe(409);
       expect(mocked.synthesize).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it("synthesizes the presented speech while the engine has another speech queued", async () => {
+    vi.stubEnv("NEXT_PUBLIC_REQUIRE_AUTH", "true");
+    mocked.synthesize.mockReset().mockResolvedValue(new Uint8Array([1, 2]));
+    try {
+      const first = (await startActiveGame(user, { snapshot: savedGame(), writerId: crypto.randomUUID() }))!;
+      const rng = createRng(first.snapshot.rngState);
+      const controller = new AbortController();
+      const decisions: DecisionRecord[] = [];
+      const states = [] as ActiveGameSnapshot["checkpoint"]["state"][];
+      const state = first.snapshot.checkpoint.state;
+      await expect(runGame({ state, rng, client: createMockAiClient(rng), signal: controller.signal, hooks: {
+        onCheckpoint: ({ state }, record) => {
+          if (record) {
+            states.push(state);
+            decisions.push(record);
+          }
+        },
+        onState: (state) => { if (state.speeches.length === 2) controller.abort(); },
+      } })).rejects.toMatchObject({ name: "AbortError" });
+      const handle = { ...first.handle, revision: 1 };
+      const [presentedState, generatedState] = states;
+      const snapshot = { ...first.snapshot, presentedState, checkpoint: { state: generatedState, batch: null }, decisions };
+      expect((await PUT(request("PUT", { handle, snapshot }))).status).toBe(200);
+      expect((await voiceRoute(request("POST", { handle, seq: 1 }))).status).toBe(409);
+      expect((await voiceRoute(request("POST", { handle, seq: 0 }))).status).toBe(200);
+      expect(mocked.synthesize.mock.calls[0]?.slice(1, 3)).toEqual([presentedState!.speeches[0]!.content, presentedState!.speeches[0]!.playerId]);
+
+      const nextHandle = { ...handle, revision: 2 };
+      expect((await PUT(request("PUT", { handle: nextHandle, snapshot: { ...snapshot, presentedState: undefined } }))).status).toBe(200);
+      expect((await voiceRoute(request("POST", { handle: nextHandle, seq: 0 }))).status).toBe(409);
+      expect((await voiceRoute(request("POST", { handle: nextHandle, seq: 1 }))).status).toBe(200);
+      expect(mocked.synthesize).toHaveBeenCalledTimes(2);
     } finally {
       vi.unstubAllEnvs();
     }

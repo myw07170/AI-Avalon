@@ -473,6 +473,7 @@ export const en: Messages = {
     groupProposal: (round, attempt) => `Mission ${round} · proposal ${attempt}`,
 
     title: "Speeches",
+    nextSpeech: "Next speech",
     empty: "Nobody has spoken yet.",
     silent: SILENT,
     kind: { proposal: "team pitch" },

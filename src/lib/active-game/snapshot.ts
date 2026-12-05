@@ -55,7 +55,7 @@ const decisionSchema = z.object({
 export const activeGameSnapshotSchema = z.strictObject({
   schemaVersion: z.literal(1), gameId: z.string().uuid(), gameSessionId: z.string().uuid().nullable(),
   savedAt: z.string().datetime(), checkpoint: z.object({ state: stateSchema, batch: z.object({ base: stateSchema, seats: z.array(seat).min(1).max(10), turns: z.array(z.object({ action: actionSchema, record: decisionSchema.nullable() }).nullable()).max(10), cursor: z.number().int().nonnegative(), seeds: z.array(uint).max(10).optional() }).nullable() }),
-  decisions: z.array(decisionSchema), rngState: uint, humanSeat: seat.nullable(), avatarSeed: uint,
+  decisions: z.array(decisionSchema), presentedState: stateSchema.optional(), rngState: uint, humanSeat: seat.nullable(), avatarSeed: uint,
   locale: z.enum(["zh", "en"]), aiMode: z.enum(["mock", "remote"]),
   model: z.strictObject({ ...userLlmConfigSchema.shape, apiKey: z.never().optional() }).omit({ apiKey: true }).superRefine((value, ctx) => {
     if (!userLlmConfigSchema.safeParse({ ...value, apiKey: "validation-only" }).success) ctx.addIssue({ code: "custom", message: "Invalid model settings" });
@@ -89,6 +89,18 @@ function validateSnapshot(value: unknown): ActiveGameSnapshot {
     else toPlayerView(s, snapshot.humanSeat);
   };
   checkState(state);
+  if (snapshot.presentedState) {
+    checkState(snapshot.presentedState);
+    const pendingCount = state.speeches.length - snapshot.presentedState.speeches.length;
+    if (pendingCount <= 0 || pendingCount > state.players.length || pendingCount > snapshot.decisions.length) throw new Error("Invalid queued speeches");
+    const rng = createRng(snapshot.rngState);
+    let presented = snapshot.presentedState;
+    for (const { action } of snapshot.decisions.slice(-pendingCount)) {
+      if ((action.type !== "PROPOSE_TEAM" && action.type !== "SPEAK") || presented.players[action.playerId]?.isHuman !== false) throw new Error("Invalid queued speech action");
+      presented = reduce(presented, action, rng);
+    }
+    if (JSON.stringify(presented) !== JSON.stringify(state)) throw new Error("Inconsistent presented state");
+  }
   if (batch) {
     checkState(batch.base);
     if (batch.cursor >= batch.seats.length || (batch.seeds && batch.seeds.length !== batch.seats.length) || batch.turns.length !== batch.seats.length || JSON.stringify(getAwaitingPlayerIds(batch.base)) !== JSON.stringify(batch.seats)) throw new Error("Invalid batch");
@@ -112,7 +124,8 @@ export interface ActiveGameSummary {
   chargePending?: true;
 }
 export function summarizeActiveGame(snapshot: ActiveGameSnapshot, occupied = false): ActiveGameSummary {
-  return { gameId: snapshot.gameId, savedAt: snapshot.savedAt, playerCount: snapshot.checkpoint.state.players.length, humanSeat: snapshot.humanSeat, phase: snapshot.checkpoint.state.phase, missionIndex: snapshot.checkpoint.state.missionIndex, aiMode: snapshot.aiMode, needsApiKey: snapshot.model !== null, occupied, compatible: true };
+  const state = snapshot.presentedState ?? snapshot.checkpoint.state;
+  return { gameId: snapshot.gameId, savedAt: snapshot.savedAt, playerCount: state.players.length, humanSeat: snapshot.humanSeat, phase: state.phase, missionIndex: state.missionIndex, aiMode: snapshot.aiMode, needsApiKey: snapshot.model !== null, occupied, compatible: true };
 }
 export interface ActiveGameHandle { gameId: string; writerId: string; epoch: number; revision: number; }
 export interface ActiveGameEnvelope { snapshot: ActiveGameSnapshot; handle: ActiveGameHandle; }
