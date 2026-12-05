@@ -223,7 +223,7 @@ for (const locale of ["zh", "en"] as const) {
           const countBox = (await count.boundingBox())!;
           expect(firstSeat.y).toBeGreaterThan(countBox.y + countBox.height);
         }
-        if (width >= 640) await expect(page.locator(".round-table-art").first()).toHaveCSS("background-image", /round-table\.png/);
+        if (width >= 640) await expect(page.locator(".round-table-art").first()).toHaveCSS("background-image", /round-table\.webp/);
         await expect(page.getByRole("button", { name: msg.setup.submit, exact: true })).toHaveCSS("background-image", /linear-gradient/);
         await expect(page.getByRole("button", { name: msg.setup.submit, exact: true })).toHaveCSS("border-top-width", "1px");
         if (width >= 1280) {
@@ -294,7 +294,7 @@ for (const locale of ["zh", "en"] as const) {
         await page.screenshot({ path: `test-results/ui/identity-${locale}-${width}.png`, fullPage: true });
         await page.getByRole("button", { name: msg.role.flipToFront, exact: true }).click();
         await expect(page.locator("[data-role-art]")).toHaveCount(1);
-        await expect(page.locator(".role-portrait")).toHaveCSS("background-image", /role-portraits\.png/);
+        await expect(page.locator(".role-portrait")).toHaveCSS("background-image", /role-portraits\.webp/);
         await page.screenshot({ path: `test-results/ui/identity-revealed-${locale}-${width}.png`, fullPage: true });
         await page.getByRole("button", { name: msg.role.flipToBack, exact: true }).click();
         await expect(page.locator("[data-role-art]")).toHaveCount(0);
@@ -409,6 +409,8 @@ test("mobile team proposal and vote use the current turn above the feed", async 
   await page.screenshot({ path: "test-results/ui/player-table-mobile.png" });
   await submit.click();
   await expect(feed.getByText("I propose these two seats for the first mission.", { exact: true })).toBeVisible();
+  const nextSpeech = page.getByRole("button", { name: msg.feed.nextSpeech, exact: true });
+  for (let i = 0; i < 3; i++) await nextSpeech.click();
   await page.getByRole("button", { name: new RegExp(`^${msg.turn.vote.approve}`) }).click({ timeout: 15_000 });
   await expect(feed.getByRole("group", { name: /^Team vote/ }).first()).toBeVisible({ timeout: 15_000 });
 });
@@ -440,6 +442,8 @@ test("mobile spectator controls and speech reading position", async ({ page }) =
   await expect(fast).toHaveAttribute("aria-checked", "true");
   const feed = page.getByRole("region", { name: msg.feed.title, exact: true });
   const items = feed.locator("ol > li");
+  const nextSpeech = page.getByRole("button", { name: msg.feed.nextSpeech, exact: true });
+  for (let i = 0; i < 5; i++) await nextSpeech.click();
   await expect.poll(() => feed.evaluate((node) => node.scrollHeight - node.clientHeight), { timeout: 15_000 }).toBeGreaterThan(120);
   await pause.click();
   await page.evaluate(() => window.scrollTo(0, 0));
@@ -447,11 +451,13 @@ test("mobile spectator controls and speech reading position", async ({ page }) =
   await feed.evaluate((node) => { node.scrollTop = 0; });
   const before = await items.count();
   await resume.click();
+  await nextSpeech.click();
   await expect.poll(() => items.count()).toBeGreaterThan(before);
   expect(await feed.evaluate((node) => node.scrollTop)).toBeLessThan(8);
 
   await feed.evaluate((node) => { node.scrollTop = node.scrollHeight; });
   const resumed = await items.count();
+  await nextSpeech.click();
   await expect.poll(() => items.count()).toBeGreaterThan(resumed);
   await expect.poll(() => feed.evaluate((node) => node.scrollHeight - node.clientHeight - node.scrollTop)).toBeLessThan(2);
 });

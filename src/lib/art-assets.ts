@@ -7,8 +7,8 @@ export const ROLE_ART_TILES = {
 } as const satisfies Record<Role, readonly [number, number]>;
 
 export const ART_ASSETS = {
-  seats: { path: "/art/seat-portraits.png", width: 1983, height: 793, columns: 5, rows: 2 },
-  roles: { path: "/art/role-portraits.png", width: 1536, height: 1024, columns: 4, rows: 2 },
-  table: { path: "/art/round-table.png", width: 1254, height: 1254 },
-  castle: { path: "/art/castle-sidebar.png", width: 1024, height: 1536 },
+  seats: { path: "/art/seat-portraits.webp", width: 1983, height: 793, columns: 5, rows: 2 },
+  roles: { path: "/art/role-portraits.webp", width: 1536, height: 1024, columns: 4, rows: 2 },
+  table: { path: "/art/round-table.webp", width: 1254, height: 1254 },
+  castle: { path: "/art/castle-sidebar.webp", width: 1024, height: 1536 },
 } as const;

@@ -3,7 +3,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import { beforeAll, afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { savedGame } from "../active-game/test-helpers";
 import type { ActiveGameEnvelope, ActiveGameSnapshot } from "../active-game/snapshot";
-import { runGame } from "../ai/orchestrator";
+import { runGame, type DecisionRecord } from "../ai/orchestrator";
 import { createMockAiClient } from "../ai/mock";
 import { createRng } from "../game";
 
@@ -22,6 +22,7 @@ vi.mock("./auth", () => ({
 }));
 import { GET, PUT, DELETE } from "@/app/api/active-game/route";
 import { POST as resumeRoute } from "@/app/api/active-game/resume/route";
+import { PUT as heartbeatRoute } from "@/app/api/active-game/lease/route";
 import { POST as finishRoute } from "@/app/api/active-game/finish/route";
 import { POST as voiceRoute } from "@/app/api/tts/route";
 import { POST as startRoute } from "@/app/api/game-sessions/route";
@@ -248,6 +249,43 @@ describe("authenticated speech synthesis", () => {
     }
   });
 
+  it("synthesizes the presented speech while the engine has another speech queued", async () => {
+    vi.stubEnv("NEXT_PUBLIC_REQUIRE_AUTH", "true");
+    mocked.synthesize.mockReset().mockResolvedValue(new Uint8Array([1, 2]));
+    try {
+      const first = (await startActiveGame(user, { snapshot: savedGame(), writerId: crypto.randomUUID() }))!;
+      const rng = createRng(first.snapshot.rngState);
+      const controller = new AbortController();
+      const decisions: DecisionRecord[] = [];
+      const states = [] as ActiveGameSnapshot["checkpoint"]["state"][];
+      const state = first.snapshot.checkpoint.state;
+      await expect(runGame({ state, rng, client: createMockAiClient(rng), signal: controller.signal, hooks: {
+        onCheckpoint: ({ state }, record) => {
+          if (record) {
+            states.push(state);
+            decisions.push(record);
+          }
+        },
+        onState: (state) => { if (state.speeches.length === 2) controller.abort(); },
+      } })).rejects.toMatchObject({ name: "AbortError" });
+      const handle = { ...first.handle, revision: 1 };
+      const [presentedState, generatedState] = states;
+      const snapshot = { ...first.snapshot, presentedState, checkpoint: { state: generatedState, batch: null }, decisions };
+      expect((await PUT(request("PUT", { handle, snapshot }))).status).toBe(200);
+      expect((await voiceRoute(request("POST", { handle, seq: 1 }))).status).toBe(409);
+      expect((await voiceRoute(request("POST", { handle, seq: 0 }))).status).toBe(200);
+      expect(mocked.synthesize.mock.calls[0]?.slice(1, 3)).toEqual([presentedState!.speeches[0]!.content, presentedState!.speeches[0]!.playerId]);
+
+      const nextHandle = { ...handle, revision: 2 };
+      expect((await PUT(request("PUT", { handle: nextHandle, snapshot: { ...snapshot, presentedState: undefined } }))).status).toBe(200);
+      expect((await voiceRoute(request("POST", { handle: nextHandle, seq: 0 }))).status).toBe(409);
+      expect((await voiceRoute(request("POST", { handle: nextHandle, seq: 1 }))).status).toBe(200);
+      expect(mocked.synthesize).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it("reserves the call and character budgets atomically, and resets on a new UTC day", async () => {
     await db.query(`insert into public.tts_usage values ($1, (now() at time zone 'UTC')::date, 199, 49990)`, [user]);
     const competing = await Promise.all([reserveVoice(user, 10), reserveVoice(user, 10), reserveVoice(user, 10)]);
@@ -367,5 +405,33 @@ describe("active game SQL and authenticated routes", () => {
     const row = await db.query<{ status: string; review_snapshot: unknown }>("select status, review_snapshot from public.game_sessions where id=$1", [first.snapshot.gameSessionId]);
     expect(row.rows[0]!.status).toBe("ended");
     expect(row.rows[0]!.review_snapshot).toBeTruthy();
+  });
+  it("negotiates empty save and heartbeat responses while preserving recovery and conflicts", async () => {
+    const first = (await startActiveGame(user, { snapshot: savedGame(), writerId: crypto.randomUUID() }))!;
+    const rng = createRng(first.snapshot.rngState);
+    const final = await runGame({ state: first.snapshot.checkpoint.state, rng, client: createMockAiClient(rng) });
+    const snapshot = { ...first.snapshot, checkpoint: { state: final, batch: null }, rngState: rng.getState() };
+    const handle = { ...first.handle, revision: 1 };
+    const save = { handle, snapshot };
+    for (const [put, body] of [[PUT, save], [heartbeatRoute, handle]] as const) {
+      const legacy = await put(request("PUT", body));
+      expect(legacy.status).toBe(200);
+      expect(await legacy.json()).toMatchObject({ snapshot, handle });
+      const minimal = request("PUT", body);
+      minimal.headers.set("Prefer", "return=minimal");
+      const response = await put(minimal);
+      expect(response.status).toBe(204);
+      expect(response.headers.get("Preference-Applied")).toBe("return=minimal");
+      expect((await response.arrayBuffer()).byteLength).toBe(0);
+    }
+    const resumed = await resumeRoute(request("POST", { gameId: handle.gameId, writerId: crypto.randomUUID(), takeover: true }));
+    expect((await resumed.json()).snapshot).toEqual(snapshot);
+    for (const [put, body] of [[PUT, save], [heartbeatRoute, handle]] as const) {
+      const stale = request("PUT", body);
+      stale.headers.set("Prefer", "return=minimal");
+      const response = await put(stale);
+      expect(response.status).toBe(409);
+      expect(await response.json()).toEqual({ code: "GAME_CONFLICT" });
+    }
   });
 });

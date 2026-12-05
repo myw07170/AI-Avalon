@@ -60,12 +60,14 @@ async function fixture(page: Page, language: "zh" | "en") {
 }
 
 const heard = (page: Page) => page.evaluate(() => window.speechFixture.heard);
-const latestSavedSpeech = (page: Page) => page.evaluate(() => {
+const savedSpeeches = (page: Page) => page.evaluate(() => {
   const saved = JSON.parse(localStorage.getItem("avalon:active-game:v1:local") ?? "null");
-  return saved?.snapshot.checkpoint.state.speeches.at(-1) as { seq: number; content: string } | undefined;
+  const generated = saved?.snapshot.checkpoint.state.speeches ?? [];
+  const shown = saved?.snapshot.presentedState?.speeches ?? generated;
+  return { generated, shown } as Record<"generated" | "shown", { seq: number; content: string }[]>;
 });
 
-test("Chinese spectator speech gates the game and survives pause, skip, and recovery", async ({ page }) => {
+test("Chinese spectator prepares speech ahead and waits for manual playback after pause, skip, and recovery", async ({ page }) => {
   const msg = messagesFor("zh");
   await fixture(page, "zh");
   const requests: unknown[] = [];
@@ -80,35 +82,49 @@ test("Chinese spectator speech gates the game and survives pause, skip, and reco
 
   const feed = page.getByRole("region", { name: msg.feed.title, exact: true });
   const skip = page.getByRole("button", { name: msg.voice.skip });
+  const next = page.getByRole("button", { name: msg.feed.nextSpeech, exact: true });
   await expect.poll(() => heard(page)).toHaveLength(1);
-  const opening = (await latestSavedSpeech(page))!;
+  const opening = (await savedSpeeches(page)).shown[0]!;
   expect(opening.seq).toBe(0);
   expect(requests[0]).toEqual({ playerId: expect.any(Number), text: opening.content });
   expect((await heard(page))[0]?.lang).toBe("zh-CN");
   await expect(feed.getByText(opening.content, { exact: true })).toBeVisible();
   await expect(page.getByText(/正在发言$/, { exact: false })).toBeVisible();
+  await expect.poll(async () => (await savedSpeeches(page)).generated).toHaveLength(5);
+  await expect(feed.locator("ol > li")).toHaveCount(1);
+  await expect(next).toBeDisabled();
 
   await page.getByRole("button", { name: msg.spectator.pause, exact: true }).click();
   await expect(page.getByText(msg.voice.paused, { exact: true })).toBeVisible();
   expect(await page.evaluate(() => window.speechFixture.paused)).toBe(true);
   await page.getByRole("button", { name: msg.spectator.resume, exact: true }).click();
   expect(await page.evaluate(() => window.speechFixture.paused)).toBe(false);
-  expect((await latestSavedSpeech(page))?.seq).toBe(0);
+  expect((await savedSpeeches(page)).shown).toHaveLength(1);
 
   await page.evaluate(() => window.speechFixture.finish());
-  await expect.poll(async () => (await latestSavedSpeech(page))?.seq).toBe(1);
+  await expect(next).toBeEnabled();
+  await expect(feed.locator("ol > li")).toHaveCount(1);
+  expect(await heard(page)).toHaveLength(1);
+  await next.click();
   await expect.poll(() => heard(page)).toHaveLength(2);
   await skip.click();
   await expect.poll(() => page.evaluate(() => window.speechFixture.cancellations)).toBe(1);
+  await expect(next).toBeEnabled();
+  expect(await heard(page)).toHaveLength(2);
+  await next.click();
   await expect.poll(() => heard(page)).toHaveLength(3);
 
   await page.getByRole("button", { name: msg.recovery.saveExit, exact: true }).click();
   await expect(page.getByRole("heading", { name: msg.recovery.title })).toBeVisible();
   expect(await page.evaluate(() => window.speechFixture.cancellations)).toBe(2);
-  const saved = (await latestSavedSpeech(page))!;
+  const saved = await savedSpeeches(page);
   await page.getByRole("button", { name: msg.recovery.resume, exact: true }).click();
+  await expect(next).toBeEnabled();
+  expect(await heard(page)).toHaveLength(3);
+  await expect(feed.locator("ol > li")).toHaveCount(saved.shown.length);
+  await next.click();
   await expect.poll(() => heard(page)).toHaveLength(4);
-  expect((await latestSavedSpeech(page))?.seq).toBe(saved.seq + 1);
+  expect((await savedSpeeches(page)).shown).toHaveLength(saved.shown.length + 1);
 });
 
 test("English seated play reads AI only after a cloud error and remembers mute", async ({ page }) => {
@@ -133,14 +149,28 @@ test("English seated play reads AI only after a cloud error and remembers mute",
   await turn.getByRole("button", { name: msg.turn.submitTeam, exact: true }).click();
   await expect.poll(() => heard(page)).toHaveLength(1);
   expect((await heard(page))[0]).toMatchObject({ lang: "en-US", text: expect.not.stringContaining(humanSpeech) });
-  expect((await latestSavedSpeech(page))?.seq).toBe(1);
+  expect((await savedSpeeches(page)).shown).toHaveLength(2);
 
   const voice = page.getByRole("button", { name: msg.voice.toggle, exact: true });
   await voice.click();
   await expect(voice).toHaveAttribute("aria-pressed", "false");
   await expect.poll(() => page.evaluate(() => window.speechFixture.cancellations)).toBe(1);
-  await expect.poll(async () => (await latestSavedSpeech(page))?.seq).toBeGreaterThan(1);
+  const next = page.getByRole("button", { name: msg.feed.nextSpeech, exact: true });
+  const approve = page.getByRole("button", { name: new RegExp(`^${msg.turn.vote.approve}`) });
+  await expect(next).toBeEnabled();
+  await expect(approve).toHaveCount(0);
+  await next.dblclick();
+  await expect.poll(async () => (await savedSpeeches(page)).shown).toHaveLength(3);
+  await next.click();
   expect(await heard(page)).toHaveLength(1);
+
+  await voice.click();
+  await next.press("Enter");
+  await expect.poll(() => heard(page)).toHaveLength(2);
+  await expect(approve).toHaveCount(0);
+  await page.evaluate(() => window.speechFixture.finish());
+  await expect(approve).toBeVisible();
+  await voice.click();
   await page.getByRole("button", { name: msg.recovery.saveExit, exact: true }).click();
   await expect(page.getByRole("heading", { name: msg.recovery.title })).toBeVisible();
   await page.reload();

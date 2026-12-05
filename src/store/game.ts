@@ -11,6 +11,7 @@ import {
   createGame,
   createRng,
   makePlaceholderPersonas,
+  reduce,
   toPlayerView,
   toSpectatorView,
   type AiClient,
@@ -98,6 +99,7 @@ function snapshotOf(get: Getter): ActiveGameSnapshot {
     checkpoint: { ...checkpoint, batch: checkpoint.batch ? {
       ...checkpoint.batch, turns: checkpoint.batch.turns.map(turn => turn ? { ...turn, record: turn.record ? compact(turn.record) : null } : null),
     } : null }, decisions: get(decisionsAtom).map(compact),
+    presentedState: get(presentedStateAtom) ?? undefined,
     rngState: (get(rngAtom) as StatefulRng).getState(), humanSeat: get(mySeatAtom), avatarSeed: get(seatAvatarSeedAtom),
     locale: get(gameLocaleAtom), aiMode: get(gameAiModeAtom), model,
     paused: get(pausedAtom), revealedSeats: [...get(revealedSeatsAtom)], paceMs: get(paceMsAtom),
@@ -120,6 +122,7 @@ export const initializeRecoveryAtom = atom(null, async (get, set, owner: string 
   persistence.onLost = (code) => {
     if (get(persistenceAtom) !== persistence) return;
     get(abortAtom)?.abort();
+    set(skipSpeechAtom);
     set(recoveryErrorCodeAtom, code);
     set(runStatusAtom, get(gameStateAtom)?.phase === "GAME_OVER" ? "finished" : "error");
     void set(refreshRecoveryAtom);
@@ -195,6 +198,7 @@ export const resumeSavedGameAtom = atom(null, async (get, set, input: { gameId: 
     set(activeGameIdAtom, snapshot.gameId);
     set(gameSessionIdAtom, snapshot.gameSessionId);
     set(gameStateAtom, snapshot.checkpoint.state);
+    set(presentedStateAtom, snapshot.presentedState ?? null);
     set(checkpointAtom, snapshot.checkpoint);
     set(decisionsAtom, snapshot.decisions);
     set(rngAtom, () => createRng(snapshot.rngState));
@@ -225,6 +229,7 @@ export const saveAndExitAtom = atom(null, async (get, set) => {
   if (!persistence || !get(gameStateAtom)) { set(resetGameAtom); return; }
   set(recoveryBusyAtom, true);
   get(abortAtom)?.abort();
+  set(skipSpeechAtom);
   try {
     await persistence.save(snapshotOf(get));
     await persistence.flush();
@@ -243,6 +248,7 @@ export const abandonSavedGameAtom = atom(null, async (get, set, gameId: string) 
   const persistence = get(persistenceAtom);
   set(recoveryBusyAtom, true);
   get(abortAtom)?.abort();
+  set(skipSpeechAtom);
   try {
     await persistence?.abandon(gameId);
     if (get(persistenceAtom) !== persistence) return;
@@ -278,6 +284,14 @@ export const retryFinishAtom = atom(null, async (get, set) => {
 /** 全知状态。只有本文件的驱动层能写，组件一律不读 */
 export const gameStateAtom = atom<GameState | null>(null);
 
+/** A checkpoint of what the UI has seen, present only while AI speeches are queued. */
+const presentedStateAtom = atom<GameState | null>(null);
+const visibleStateAtom = atom(get => get(presentedStateAtom) ?? get(gameStateAtom));
+const queuedSpeechCountAtom = atom(get => {
+  const presented = get(presentedStateAtom);
+  return presented ? get(gameStateAtom)!.speeches.length - presented.speeches.length : 0;
+});
+
 /** 人类玩家的座位号，null 表示全 AI 观战局 */
 export const mySeatAtom = atom<PlayerId | null>(null);
 
@@ -293,7 +307,7 @@ export const seatAvatarSeedAtom = atom((get) => get(seatAvatarSeedStateAtom));
  * 观战身份由 revealedRolesAtom 按翻牌状态公开。
  */
 export const viewAtom = atom<AnyView | null>((get) => {
-  const state = get(gameStateAtom);
+  const state = get(visibleStateAtom);
   if (!state) return null;
   const seat = get(mySeatAtom);
   return seat === null ? toSpectatorView(state) : toPlayerView(state, seat);
@@ -430,7 +444,9 @@ export const reviewDecisionsAtom = atom<readonly DecisionRecord[]>((get) => {
 /** 实时心证仅供全 AI 观战使用。MindPanel 再按已翻开的座位过滤显示。 */
 export const liveDecisionsAtom = atom<readonly DecisionRecord[]>((get) => {
   if (get(mySeatAtom) !== null) return EMPTY_DECISIONS;
-  return get(decisionsAtom);
+  const records = get(decisionsAtom);
+  const queued = get(queuedSpeechCountAtom);
+  return queued ? records.slice(0, -queued) : records;
 });
 
 // ---------------------------------------------------------------------------
@@ -459,7 +475,7 @@ interface ActiveSpeech {
 
 const voicePreferenceAtom = atom(true);
 const speechPlayerAtom = atom<SpeechPlayer | null>(null);
-const speechTaskAtom = atom<{ controller: AbortController; speech: ActiveSpeech } | null>(null);
+const speechTaskAtom = atom<{ controller: AbortController; speech: ActiveSpeech | null } | null>(null);
 const voiceUnavailableStateAtom = atom(false);
 
 export const voiceEnabledAtom = atom(get => get(voicePreferenceAtom));
@@ -496,6 +512,83 @@ export const toggleVoiceAtom = atom(null, (get, set) => {
     window.localStorage.setItem(VOICE_STORAGE_KEY, enabled ? "on" : "off");
   } catch {
     // Keep the setting for the current tab.
+  }
+});
+
+function nextDiscussionSpeaker(state: GameState) {
+  if (state.phase !== "PROPOSAL_DISCUSSION") return undefined;
+  return state.players.find(player => player.id === state.pending.speakingOrder[state.pending.speakerIndex]);
+}
+
+function requiresSpeechAdvance(state: GameState) {
+  const previous = state.speeches.at(-1);
+  return nextDiscussionSpeaker(state)?.isHuman === false &&
+    state.players.find(player => player.id === previous?.playerId)?.isHuman === false;
+}
+
+export const nextSpeechAtom = atom(get => {
+  const status = get(runStatusAtom);
+  const state = get(visibleStateAtom);
+  if (!state || (status !== "running" && status !== "interrupted") || !requiresSpeechAdvance(state)) return null;
+  return {
+    seq: state.speeches.length,
+    enabled: get(queuedSpeechCountAtom) > 0 && !get(speechTaskAtom) && !get(pausedAtom) && !get(recoveryBusyAtom),
+  };
+});
+
+const presentSpeechAtom = atom(null, async (get, set, seq: number) => {
+  const state = get(visibleStateAtom);
+  const gameId = get(activeGameIdAtom);
+  const queued = get(queuedSpeechCountAtom);
+  if (!state || !gameId || !queued || state.speeches.length !== seq || get(speechTaskAtom) || get(pausedAtom)) return;
+
+  // While the engine is ahead, the last decisions are exactly the queued speeches.
+  const { action } = get(decisionsAtom).at(-queued)!;
+  const next = reduce(state, action, createRng(0));
+  const speech = next.speeches.at(-1)!;
+  const text = speech.content.trim();
+  const player = get(speechPlayerAtom);
+  const controller = new AbortController();
+  const active: ActiveSpeech | null = player && text && get(voicePreferenceAtom) && !get(voiceUnavailableStateAtom)
+    ? { gameId, seq, playerId: speech.playerId, phase: speech.phase, status: "loading" }
+    : null;
+  set(speechTaskAtom, { controller, speech: active });
+  set(presentedStateAtom, queued > 1 ? next : null);
+
+  const persistence = get(persistenceAtom);
+  try {
+    if (persistence?.envelope) await persistence.save(snapshotOf(get));
+    if (active && player && !controller.signal.aborted) {
+      const cloudHandle = isClientAuthRequired ? persistence?.envelope?.handle ?? null : null;
+      const completed = await player.play({
+        gameId, seq, playerId: speech.playerId, text, locale: get(gameLocaleAtom), cloudHandle,
+      }, controller.signal, () => {
+        if (get(speechTaskAtom)?.controller === controller && !controller.signal.aborted) {
+          set(speechTaskAtom, { controller, speech: { ...active, status: "playing" } });
+        }
+      }).catch(() => false);
+      if (!controller.signal.aborted) set(voiceUnavailableStateAtom, !completed);
+    }
+  } catch (error) {
+    if (get(speechTaskAtom)?.controller === controller && !get(recoveryBusyAtom)) {
+      get(abortAtom)?.abort();
+      set(runStatusAtom, "error");
+      reportSaveError(set, error);
+      void set(refreshRecoveryAtom);
+    }
+  } finally {
+    if (get(speechTaskAtom)?.controller === controller) {
+      set(speechTaskAtom, null);
+      get(gateAtom)?.();
+    }
+  }
+});
+
+export const advanceSpeechAtom = atom(null, (get, set, seq: number) => {
+  const next = get(nextSpeechAtom);
+  if (next?.enabled && next.seq === seq) {
+    set(unlockVoiceAtom);
+    return set(presentSpeechAtom, seq);
   }
 });
 
@@ -561,7 +654,7 @@ export const aiModeAtom = atom<AiMode>(DEFAULT_AI_MODE);
 /** 用户本次浏览器会话自带的 LLM 配置。只存在内存里，刷新页面即清空。 */
 export const userLlmConfigAtom = atom<UserLlmConfig | null>(null);
 
-/** 发言之间的基准停顿。设 0 全速跑（测试与「快进」用） */
+/** 非发言决策的基准停顿。设 0 时直接提交。 */
 export const DEFAULT_PACE_MS = 800;
 
 const paceStateAtom = atom(DEFAULT_PACE_MS);
@@ -615,24 +708,21 @@ function sleep(ms: number, signal: AbortSignal): Promise<void> {
   });
 }
 
-/** 在 onDecision 挂起当前决策。中止时解除等待，由 runGame 统一抛出中止异常。 */
-function waitWhileGated(get: GateGetter, set: GateSetter, signal: AbortSignal): Promise<void> {
-  if (!get(pauseStateAtom) || signal.aborted) return Promise.resolve();
-
-  return new Promise((resolve) => {
-    const done = () => {
-      signal.removeEventListener("abort", done);
-      set(gateAtom, null);
-      resolve();
-    };
-    set(gateAtom, () => done);
-    signal.addEventListener("abort", done, { once: true });
-  });
+/** The driver has one waiter, woken by resuming, completing a presentation, or aborting. */
+async function waitWhileBlocked(set: Setter, signal: AbortSignal, blocked: () => boolean) {
+  while (!signal.aborted && blocked()) {
+    await new Promise<void>((resolve) => {
+      const done = () => {
+        signal.removeEventListener("abort", done);
+        set(gateAtom, null);
+        resolve();
+      };
+      set(gateAtom, () => done);
+      signal.addEventListener("abort", done, { once: true });
+    });
+  }
+  signal.throwIfAborted();
 }
-
-/** 只用得上暂停闸这两个 atom，不把整个 store 的宽签名拖进来 */
-type GateGetter = (atom: typeof pauseStateAtom) => boolean;
-type GateSetter = (atom: typeof gateAtom, value: (() => void) | null) => void;
 
 /** 为每个模型调用记录等待状态。并发批次中，每个请求只清理自己的条目。 */
 let thinkingSeq = 0;
@@ -829,6 +919,19 @@ export const createGameAtom = atom(null, (_get, set, input: CreateGameInput) => 
   }
 });
 
+function isSpeechDecision(kind: AiDecisionKind) {
+  return kind === "TEAM_PROPOSAL" || kind === "SPEECH";
+}
+
+const commitCheckpointAtom = atom(null, (get, set, checkpoint: RunCheckpoint, committed?: DecisionRecord) => {
+  if (committed && isSpeechDecision(committed.kind)) set(presentedStateAtom, get(visibleStateAtom));
+  set(checkpointAtom, checkpoint);
+  set(gameStateAtom, checkpoint.state);
+  if (committed) set(decisionsAtom, prev => [...prev, committed]);
+  const persistence = get(persistenceAtom);
+  if (persistence?.envelope) return persistence.save(snapshotOf(get));
+});
+
 /**
  * 起跑，一路跑到 GAME_OVER。
  *
@@ -852,8 +955,20 @@ export const runGameAtom = atom(null, async (get, set) => {
   set(abortAtom, controller);
   set(unlockVoiceAtom);
   set(runStatusAtom, "running");
-  const gameId = get(activeGameIdAtom)!;
-  let speechCount = state.speeches.length;
+  const paused = () => get(pauseStateAtom);
+  const presentationPending = () => get(queuedSpeechCountAtom) > 0 || !!get(speechTaskAtom);
+  const beforeNextStep = async (state: GameState) => {
+    // After a resume, the opening of a segment can itself be waiting in the save.
+    await waitWhileBlocked(set, signal, paused);
+    const visible = get(visibleStateAtom)!;
+    if (get(queuedSpeechCountAtom) > 0 && !requiresSpeechAdvance(visible)) {
+      void set(presentSpeechAtom, visible.speeches.length);
+    }
+    // Only a consecutive AI speaker can use the engine state ahead of the display.
+    if (nextDiscussionSpeaker(state)?.isHuman !== false) {
+      await waitWhileBlocked(set, signal, () => paused() || presentationPending());
+    }
+  };
 
   // signal 必须传下去：不传的话「重开」只是让循环下一步不再开始，
   // 在途的那次请求仍在跑，服务端也仍在向 provider 要结果（见 remote.ts 的说明）
@@ -893,7 +1008,7 @@ export const runGameAtom = atom(null, async (get, set) => {
     });
 
   try {
-    await waitWhileGated(get, set, signal);
+    await beforeNextStep(state);
     signal.throwIfAborted();
     const final = await runGame({
       state,
@@ -908,65 +1023,26 @@ export const runGameAtom = atom(null, async (get, set) => {
       // 但 AI 仍然说开局那种语言——一份 transcript 不该说到一半换语言
       locale: get(gameLocaleAtom),
       hooks: {
+        beforeBatch: () => waitWhileBlocked(set, signal, paused),
         onCheckpoint: (checkpoint, committed) => {
           signal.throwIfAborted();
           if (get(abortAtom) !== controller) return;
-          set(checkpointAtom, checkpoint);
-          set(gameStateAtom, checkpoint.state);
-          if (committed) set(decisionsAtom, prev => [...prev, committed]);
-          const persistence = get(persistenceAtom);
-          if (persistence?.envelope) return persistence.save(snapshotOf(get));
+          return set(commitCheckpointAtom, checkpoint, committed);
         },
         onState: async (next) => {
           signal.throwIfAborted();
-          set(gameStateAtom, next);
-          const speech = next.speeches.length > speechCount ? next.speeches.at(-1) : null;
-          speechCount = next.speeches.length;
           const kind = lastDecisionKind;
           lastDecisionKind = null;
-          const player = speech && next.players.find(({ id }) => id === speech.playerId);
-          const speechPlayer = get(speechPlayerAtom);
-          if (speech && player && !player.isHuman && speech.content.trim() && speechPlayer
-            && get(voicePreferenceAtom) && !get(voiceUnavailableStateAtom)) {
-            const controller = new AbortController();
-            const playbackSignal = controller.signal;
-            const abortPlayback = () => controller.abort(signal.reason);
-            signal.addEventListener("abort", abortPlayback, { once: true });
-            const current: ActiveSpeech = {
-              gameId, seq: speech.seq, playerId: speech.playerId, phase: speech.phase, status: "loading",
-            };
-            set(speechTaskAtom, { controller, speech: current });
-            const cloudHandle = isClientAuthRequired ? get(persistenceAtom)?.envelope?.handle ?? null : null;
-            const completed = await speechPlayer.play({
-              gameId, seq: speech.seq, playerId: speech.playerId, text: speech.content.trim(),
-              locale: get(gameLocaleAtom), cloudHandle,
-            }, playbackSignal, () => {
-              const task = get(speechTaskAtom);
-              if (task?.controller === controller && task.speech.status !== "playing" && !playbackSignal.aborted) {
-                set(speechTaskAtom, { controller, speech: { ...current, status: "playing" } });
-              }
-            }).catch(() => false).finally(() => signal.removeEventListener("abort", abortPlayback));
-
-            if (get(speechTaskAtom)?.controller === controller) {
-              set(speechTaskAtom, null);
-              if (!playbackSignal.aborted) set(voiceUnavailableStateAtom, !completed);
-            }
-            await waitWhileGated(get, set, signal);
-            signal.throwIfAborted();
-          }
+          await beforeNextStep(next);
           const isIntermediateSubmission =
             (kind === "VOTE" && next.phase === "TEAM_VOTE") ||
             (kind === "MISSION_CARD" && next.phase === "MISSION_EXECUTION");
           if (!kind || !isIntermediateSubmission) return;
           return sleep(submissionProgressCadenceOf(get(paceMsAtom), kind), signal);
         },
-        // orchestrator 会 await 这个 promise（有测试钉住），节奏控制就落在这里。
-        // 顺序是 onDecision -> reduce -> onState，所以停顿发生在这条发言出现【之前】，
-        // 观感正好是"AI 在想"，而不是"发完了卡一下"
         onDecision: async (record) => {
-          await sleep(paceOf(get(paceMsAtom), record.kind, record.latencyMs), signal);
-          // 停顿走完才看闸：先把这一手画出来再停，暂停键按下去的观感才是"停在这里"
-          await waitWhileGated(get, set, signal);
+          if (!isSpeechDecision(record.kind)) await sleep(paceOf(get(paceMsAtom), record.kind, record.latencyMs), signal);
+          await waitWhileBlocked(set, signal, paused);
           lastDecisionKind = record.kind;
         },
       },
@@ -978,12 +1054,18 @@ export const runGameAtom = atom(null, async (get, set) => {
   } catch (error) {
     // 主动中止不是错误，不该在界面上弹红字。状态已由 resetGameAtom 归位
     if (signal.aborted) return;
-    controller.abort();
     if (error instanceof SaveError) reportSaveError(set, error);
     else set(errorSourceAtom, sourceOfError(error));
     const modelInterrupted = error instanceof AiError && [
       "CONFIG_MISSING", "PROVIDER_REJECTED", "PROVIDER_UNAVAILABLE", "PROVIDER_TIMEOUT",
     ].includes(error.code);
+    // The lobby replaces the table on terminal errors. Let earlier speeches finish first.
+    if (error instanceof AiError && !modelInterrupted && presentationPending()) {
+      await waitWhileBlocked(set, signal, presentationPending).catch(() => {});
+      if (signal.aborted) return;
+    }
+    controller.abort();
+    if (!modelInterrupted) set(skipSpeechAtom);
     set(runStatusAtom, get(gameStateAtom)?.phase === "GAME_OVER" ? "finished" : modelInterrupted ? "interrupted" : "error");
     if (!modelInterrupted && get(persistenceAtom)) await set(refreshRecoveryAtom);
   } finally {
@@ -1058,6 +1140,7 @@ export const resetGameAtom = atom(null, (get, set) => {
   set(pauseStateAtom, false);
   set(gateAtom, null);
   set(revealedSeatsAtom, NO_SEATS);
+  set(presentedStateAtom, null);
   set(gameStateAtom, null);
   set(mySeatAtom, null);
   set(seatAvatarSeedStateAtom, PREVIEW_AVATAR_SEED);
@@ -1079,8 +1162,10 @@ const persistPreferencesAtom = atom(null, async (get, set) => {
   if (!persistence?.envelope || !get(gameStateAtom)) return;
   try { await persistence.save(snapshotOf(get)); }
   catch (error) {
+    if (get(persistenceAtom) !== persistence) return;
     reportSaveError(set, error);
     get(abortAtom)?.abort();
+    set(skipSpeechAtom);
     set(runStatusAtom, "error");
     await set(refreshRecoveryAtom);
   }

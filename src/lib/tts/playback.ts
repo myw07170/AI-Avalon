@@ -46,7 +46,7 @@ function browserChunks(text: string): string[] {
   return chunks;
 }
 
-/** One player per store. The game driver waits before submitting its next decision. */
+/** One player per store. The presentation driver plays one displayed speech at a time. */
 export class SpeechPlayer {
   private context: AudioContext | null = null;
   private browserOnlyGame: string | null = null;

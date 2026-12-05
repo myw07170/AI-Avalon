@@ -1,20 +1,22 @@
 "use client";
 
-/** 公开发言即时显示，投票结算和语音播放与时间轴共用同一条发言记录。 */
+/** 发言与语音按玩家推进的顺序展示。 */
 import { useEffect, useRef } from "react";
 import { useAtomValue, useSetAtom } from "jotai";
 import { SkipForward } from "lucide-react";
 import { useMessages } from "@/i18n/useMessages";
-import { activeSpeechAtom, pausedAtom, skipSpeechAtom, viewAtom, voiceUnavailableAtom } from "@/store/game";
+import { activeSpeechAtom, advanceSpeechAtom, nextSpeechAtom, pausedAtom, skipSpeechAtom, viewAtom, voiceUnavailableAtom } from "@/store/game";
 import { GroupDivider, SpeechBubble, VoteCard } from "./TimelineItems";
 import { describeTimeline } from "./speech-feed-model";
 
 export function SpeechFeed() {
   const view = useAtomValue(viewAtom);
   const active = useAtomValue(activeSpeechAtom);
+  const next = useAtomValue(nextSpeechAtom);
   const paused = useAtomValue(pausedAtom);
   const unavailable = useAtomValue(voiceUnavailableAtom);
   const skip = useSetAtom(skipSpeechAtom);
+  const advance = useSetAtom(advanceSpeechAtom);
   const msg = useMessages();
   const boxRef = useRef<HTMLDivElement>(null);
   const following = useRef(true);
@@ -43,6 +45,11 @@ export function SpeechFeed() {
         {active && <button type="button" className="ui-button px-2.5 text-xs" onClick={() => skip()}>
           <SkipForward className="size-4" aria-hidden />
           {msg.voice.skip}
+        </button>}
+        {next && <button type="button" className="ui-button ui-button-primary px-2.5 text-xs" disabled={!next.enabled} onClick={(event) => {
+          if (event.detail <= 1) void advance(next.seq);
+        }}>
+          {msg.feed.nextSpeech}
         </button>}
       </header>
 
