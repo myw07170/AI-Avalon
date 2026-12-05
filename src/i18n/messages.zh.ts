@@ -134,7 +134,7 @@ export const zh = {
 
   auth: {
     title: "登录后开局",
-    description: "公开部署使用远程模型。每个账号初始额度为 1 局，确认邮箱后即可开始。",
+    description: "公开部署使用远程模型。每个账号初始额度为 2 局，确认邮箱后即可开始。",
     loading: "正在确认登录状态…",
     modeLabel: "登录或注册",
     signInTab: "登录",

@@ -234,7 +234,7 @@ describe("authenticated speech synthesis", () => {
       expect(response.status).toBe(200);
       expect(response.headers.get("content-type")).toBe("audio/mpeg");
       expect(mocked.synthesize.mock.calls[0]?.slice(1, 3)).toEqual([publicText, 1]);
-      expect((await db.query("select games_remaining from public.user_credits where user_id=$1", [user])).rows).toEqual([{ games_remaining: 1 }]);
+      expect((await db.query("select games_remaining from public.user_credits where user_id=$1", [user])).rows).toEqual([{ games_remaining: 2 }]);
 
       const nextHandle = { ...handle, revision: 2 };
       const humanSpeech = { ...aiSpeech, seq: 1, playerId: 0, content: "Human turn" };
@@ -307,6 +307,7 @@ describe("authenticated speech synthesis", () => {
 
 describe("active game SQL and authenticated routes", () => {
   it("atomically charges once, enforces a single slot and resumes without credits", async () => {
+    await db.query("update public.user_credits set games_remaining=1 where user_id=$1", [user]);
     const snapshot = { ...savedGame(), aiMode: "remote" as const };
     const payload = { snapshot, writerId: crypto.randomUUID() };
     const first = await startActiveGame(user, payload);
@@ -348,7 +349,7 @@ describe("active game SQL and authenticated routes", () => {
     const snapshot = { ...savedGame(), aiMode: "remote" as const, model: { provider: "openai" as const, model: "test-model" } };
     const first = (await startActiveGame(user, { snapshot, writerId: crypto.randomUUID() }))!;
     const credits = await db.query<{ remaining: number }>("select games_remaining as remaining from public.user_credits where user_id=$1", [user]);
-    expect(credits.rows[0]!.remaining).toBe(1);
+    expect(credits.rows[0]!.remaining).toBe(2);
     expect(JSON.stringify(first.snapshot)).not.toContain("apiKey");
     await expect(authorizeActiveGameAiCall(user, first.snapshot.gameSessionId!, JSON.stringify(first.handle), "platform")).rejects.toThrow();
     await expect(authorizeActiveGameAiCall(user, first.snapshot.gameSessionId!, JSON.stringify(first.handle), "user")).resolves.toBe(true);
