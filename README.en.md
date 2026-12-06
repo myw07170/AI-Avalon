@@ -4,7 +4,7 @@
 
 [简体中文](./README.md) · **English** · [Play online](https://www.aiavalon.org/)
 
-**You can play Avalon solo.** Take a seat at a table of 5–10 and play with the AIs, or watch an all-AI game. No awkward small talk, no pressure to say something clever. Just have fun seeing what you can get the AIs to believe.
+**You can play Avalon solo.** Take a seat at a table of 5–9 and play with the AIs, or watch an all-AI game. No awkward small talk, no pressure to say something clever. Just have fun seeing what you can get the AIs to believe.
 
 ## Quick start
 

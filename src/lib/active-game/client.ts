@@ -1,4 +1,5 @@
 import { parseActiveGameSnapshot, summarizeActiveGame, type ActiveGameSnapshot, type ActiveGameEnvelope, type ActiveGameSummary } from "./snapshot";
+import { ACTIVE_GAME_KEY_PREFIX, cleanRetiredSaves } from "./retired-saves";
 
 export class SaveError extends Error {
   constructor(readonly code: string) { super(code); }
@@ -19,7 +20,7 @@ export class ActiveGamePersistence {
   private storage: Storage;
 
   constructor(readonly owner: string | null, storage?: Storage) {
-    this.key = `avalon:active-game:v1:${owner ?? "local"}`;
+    this.key = `${ACTIVE_GAME_KEY_PREFIX}${owner ?? "local"}`;
     try { this.storage = storage ?? window.localStorage; }
     catch {
       const unavailable = () => { throw new SaveError("LOCAL_UNAVAILABLE"); };
@@ -55,6 +56,7 @@ export class ActiveGamePersistence {
     return Promise.resolve().then(run);
   }
   async summary(): Promise<ActiveGameSummary | null> {
+    try { await cleanRetiredSaves(this.storage); } catch { this.onLocalFailure(); }
     if (this.owner) {
       const { summary } = await this.request("/api/active-game");
       if (!summary) { try { this.storage.removeItem(this.key); } catch { this.onLocalFailure(); } }

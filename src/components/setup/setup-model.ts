@@ -8,7 +8,10 @@ import {
   createConfig,
   getEvilOptions,
   getFreeEvilSlots,
-  isSupportedPlayerCount,
+  isPlayablePlayerCount,
+  MAX_PLAYABLE_PLAYERS,
+  MIN_PLAYERS,
+  EngineError,
   type ConfigIssue,
   type GameConfig,
   type MissionConfig,
@@ -51,7 +54,7 @@ export const DEFAULT_PLAYER_COUNT = 7;
 
 /** 从完整的推荐角色表中抽出可调整的坏人组合。 */
 export function presetOptionIndex(playerCount: number): number {
-  if (!isSupportedPlayerCount(playerCount)) return 0;
+  if (!isPlayablePlayerCount(playerCount)) return 0;
 
   // createConfig 而不是直接读 ROLE_PRESETS：后者是个可变的导出对象，
   // 交给调用方就等于把引擎的表暴露在外面
@@ -85,7 +88,7 @@ export function withPlayerCount(draft: SetupDraft, playerCount: number): SetupDr
 
 /** 换自由位组合。越界下标当作 0，不让一次误操作把界面卡在非法态 */
 export function withEvilOption(draft: SetupDraft, index: number): SetupDraft {
-  const options = isSupportedPlayerCount(draft.playerCount)
+  const options = isPlayablePlayerCount(draft.playerCount)
     ? getEvilOptions(draft.playerCount)
     : [];
   const safe = index >= 0 && index < options.length ? index : 0;
@@ -185,7 +188,7 @@ export function effectiveRolePreference(
 export function previewSetup(draft: SetupDraft): SetupPreview {
   const { playerCount } = draft;
 
-  if (!isSupportedPlayerCount(playerCount)) {
+  if (!isPlayablePlayerCount(playerCount)) {
     return {
       freeEvilSlots: 0,
       evilOptions: [],
@@ -193,14 +196,11 @@ export function previewSetup(draft: SetupDraft): SetupPreview {
       roles: [],
       split: { good: 0, evil: 0 },
       missions: [],
-      errors: checkConfig({
-        playerCount,
-        roles: [],
-        missions: [],
-        maxRejects: 0,
-        forcePassOnLastAttempt: false,
-        seed: 0,
-      }),
+      errors: [{
+        severity: "error",
+        code: "PLAYER_COUNT_UNSUPPORTED",
+        params: { min: MIN_PLAYERS, max: MAX_PLAYABLE_PLAYERS, playerCount },
+      }],
       warnings: [],
       canStart: false,
     };
@@ -253,6 +253,7 @@ function missionsOf(playerCount: number): MissionConfig[] {
 /** 调用方在开局操作时选定种子，避免每局使用相同种子，并保持首屏水合稳定。 */
 export function finalizeConfig(draft: SetupDraft, seed: number): GameConfig {
   const preview = previewSetup(draft);
+  if (!preview.canStart) throw new EngineError("配置非法", "CONFIG_INVALID", { issues: preview.errors });
   return createConfig(draft.playerCount, { roles: preview.roles, seed });
 }
 

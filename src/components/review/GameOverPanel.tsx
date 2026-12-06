@@ -130,7 +130,7 @@ function Result({ brief, view, avatarSeed }: { brief: GameOverBrief; view: AnyVi
   return <div className="min-w-0 w-full space-y-5">
     <Banner brief={brief} />
     <div className="sticky top-[var(--app-header-height)] z-20 -mx-1 border-b border-ink-line bg-ink px-1 pb-2 pt-2">
-      <div role="tablist" aria-label={msg.ui.rounds} className="flex gap-2 overflow-x-auto pb-1"
+      <div role="tablist" aria-label={msg.ui.rounds} className="relative flex gap-2 overflow-x-auto pb-1"
         onKeyDown={(event) => {
           const buttons = [...event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]')];
           const current = buttons.indexOf(document.activeElement as HTMLButtonElement);

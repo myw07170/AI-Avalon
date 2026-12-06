@@ -22,6 +22,13 @@ import {
 export const MIN_PLAYERS = 5;
 export const MAX_PLAYERS = 10;
 
+/** 对局和存档使用的上限。教程用独立的十人规则示例展示全部角色。 */
+export const MAX_PLAYABLE_PLAYERS = 9;
+
+export function isPlayablePlayerCount(count: unknown): count is number {
+  return typeof count === "number" && Number.isInteger(count) && count >= MIN_PLAYERS && count <= MAX_PLAYABLE_PLAYERS;
+}
+
 /** rules.md §4.2：同一轮否决达到此数，坏人直接获胜 */
 export const DEFAULT_MAX_REJECTS = 5;
 

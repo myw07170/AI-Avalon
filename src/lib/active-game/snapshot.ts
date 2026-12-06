@@ -1,22 +1,22 @@
 import { z } from "zod";
-import { validateConfig, getAwaitingPlayerIds, assertLegal, reduce, createRng, toPlayerView, toSpectatorView } from "../game";
+import { MIN_PLAYERS, MAX_PLAYABLE_PLAYERS, validateConfig, getAwaitingPlayerIds, assertLegal, reduce, createRng, toPlayerView, toSpectatorView } from "../game";
 import type { GameState, GameAction } from "../game";
 import type { DecisionRecord, RunCheckpoint } from "../ai/orchestrator";
 import { AI_SCHEMAS, aiDecisionKindSchema } from "../ai/schema";
 import { userLlmConfigSchema } from "../ai/user-config";
 
-const seat = z.number().int().min(0).max(9);
+const seat = z.number().int().min(0).max(MAX_PLAYABLE_PLAYERS - 1);
 const uint = z.number().int().min(0).max(0xffffffff);
 const phase = z.enum(["SETUP", "ROLE_REVEAL", "TEAM_BUILDING", "PROPOSAL_DISCUSSION", "TEAM_VOTE", "MISSION_EXECUTION", "MISSION_RESULT", "ASSASSINATION", "GAME_OVER"]);
 const role = z.enum(["MERLIN", "PERCIVAL", "LOYAL_SERVANT", "MORGANA", "ASSASSIN", "MORDRED", "OBERON", "MINION"]);
 const team = z.enum(["GOOD", "EVIL"]);
 const reason = z.enum(["ASSASSINATION_MISS", "THREE_MISSIONS", "ASSASSINATION_HIT", "REJECT_LIMIT"]);
 const votes = z.record(z.string().regex(/^\d$/), z.boolean());
-const cards = z.array(z.object({ playerId: seat, success: z.boolean() })).max(10);
+const cards = z.array(z.object({ playerId: seat, success: z.boolean() })).max(MAX_PLAYABLE_PLAYERS);
 const actionSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("START_GAME") }), z.object({ type: z.literal("NEXT") }),
   z.object({ type: z.literal("ACKNOWLEDGE"), playerId: seat }),
-  z.object({ type: z.literal("PROPOSE_TEAM"), playerId: seat, team: z.array(seat).max(10), statement: z.string() }),
+  z.object({ type: z.literal("PROPOSE_TEAM"), playerId: seat, team: z.array(seat).max(MAX_PLAYABLE_PLAYERS), statement: z.string() }),
   z.object({ type: z.literal("SPEAK"), playerId: seat, content: z.string() }),
   z.object({ type: z.literal("CAST_VOTE"), playerId: seat, approve: z.boolean() }),
   z.object({ type: z.literal("CAST_MISSION_CARD"), playerId: seat, success: z.boolean() }),
@@ -33,8 +33,8 @@ const eventSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("GAME_OVER"), winner: team, reason }),
 ]);
 const stateSchema = z.object({
-  config: z.object({ playerCount: z.number().int().min(5).max(10), roles: z.array(role), missions: z.array(z.object({ teamSize: z.number().int(), failsRequired: z.number().int() })).length(5), maxRejects: z.number().int().positive(), forcePassOnLastAttempt: z.boolean(), seed: z.number().int() }),
-  players: z.array(z.object({ id: seat, name: z.string(), role, isHuman: z.boolean(), persona: z.object({ name: z.string(), traits: z.array(z.string()), speechStyle: z.string(), avatar: z.string().optional(), mind: z.object({ reasoningStyle: z.string(), speechLengthHabit: z.string(), pressureStyle: z.string(), mistakePattern: z.string() }).optional() }).nullable() })).min(5).max(10),
+  config: z.object({ playerCount: z.number().int().min(MIN_PLAYERS).max(MAX_PLAYABLE_PLAYERS), roles: z.array(role), missions: z.array(z.object({ teamSize: z.number().int(), failsRequired: z.number().int() })).length(5), maxRejects: z.number().int().positive(), forcePassOnLastAttempt: z.boolean(), seed: z.number().int() }),
+  players: z.array(z.object({ id: seat, name: z.string(), role, isHuman: z.boolean(), persona: z.object({ name: z.string(), traits: z.array(z.string()), speechStyle: z.string(), avatar: z.string().optional(), mind: z.object({ reasoningStyle: z.string(), speechLengthHabit: z.string(), pressureStyle: z.string(), mistakePattern: z.string() }).optional() }).nullable() })).min(MIN_PLAYERS).max(MAX_PLAYABLE_PLAYERS),
   phase, missionIndex: z.number().int().min(0).max(4), currentLeaderId: seat, rejectCount: z.number().int().nonnegative(), proposedTeam: z.array(seat).nullable(),
   pending: z.object({ acknowledged: z.array(seat), votes, cards, speakingOrder: z.array(seat), speakerIndex: z.number().int().nonnegative() }),
   proposalHistory: z.array(z.object({ missionIndex: z.number().int(), attempt: z.number().int(), leaderId: seat, team: z.array(seat), votes, approved: z.boolean(), forced: z.boolean() })),
@@ -54,13 +54,13 @@ const decisionSchema = z.object({
 
 export const activeGameSnapshotSchema = z.strictObject({
   schemaVersion: z.literal(1), gameId: z.string().uuid(), gameSessionId: z.string().uuid().nullable(),
-  savedAt: z.string().datetime(), checkpoint: z.object({ state: stateSchema, batch: z.object({ base: stateSchema, seats: z.array(seat).min(1).max(10), turns: z.array(z.object({ action: actionSchema, record: decisionSchema.nullable() }).nullable()).max(10), cursor: z.number().int().nonnegative(), seeds: z.array(uint).max(10).optional() }).nullable() }),
+  savedAt: z.string().datetime(), checkpoint: z.object({ state: stateSchema, batch: z.object({ base: stateSchema, seats: z.array(seat).min(1).max(MAX_PLAYABLE_PLAYERS), turns: z.array(z.object({ action: actionSchema, record: decisionSchema.nullable() }).nullable()).max(MAX_PLAYABLE_PLAYERS), cursor: z.number().int().nonnegative(), seeds: z.array(uint).max(MAX_PLAYABLE_PLAYERS).optional() }).nullable() }),
   decisions: z.array(decisionSchema), presentedState: stateSchema.optional(), rngState: uint, humanSeat: seat.nullable(), avatarSeed: uint,
   locale: z.enum(["zh", "en"]), aiMode: z.enum(["mock", "remote"]),
   model: z.strictObject({ ...userLlmConfigSchema.shape, apiKey: z.never().optional() }).omit({ apiKey: true }).superRefine((value, ctx) => {
     if (!userLlmConfigSchema.safeParse({ ...value, apiKey: "validation-only" }).success) ctx.addIssue({ code: "custom", message: "Invalid model settings" });
   }).nullable(),
-  paused: z.boolean(), revealedSeats: z.array(seat).max(10), paceMs: z.number().nonnegative().max(10000),
+  paused: z.boolean(), revealedSeats: z.array(seat).max(MAX_PLAYABLE_PLAYERS), paceMs: z.number().nonnegative().max(10000),
 });
 export type ActiveGameSnapshot = z.infer<typeof activeGameSnapshotSchema>;
 

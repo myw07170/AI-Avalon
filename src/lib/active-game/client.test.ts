@@ -5,6 +5,34 @@ import { MemoryStorage, savedGame } from "./test-helpers";
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
 beforeEach(() => vi.stubGlobal("navigator", {}));
 describe("local saves and writer ownership", () => {
+  it("clears ten-player backups for every owner and preserves a resumable nine-player game", async () => {
+    vi.useFakeTimers();
+    const storage = new MemoryStorage();
+    const backup = (count: number) => {
+      const snapshot = savedGame(42, 0, count);
+      return { snapshot, handle: { gameId: snapshot.gameId, writerId: crypto.randomUUID(), epoch: 1, revision: 0 } };
+    };
+    const local = new ActiveGamePersistence(null, storage);
+    const other = new ActiveGamePersistence("old-account", storage);
+    const nine = new ActiveGamePersistence("active-account", storage);
+    const nineBackup = JSON.stringify(backup(9));
+    const ten = backup(10);
+    storage.setItem(local.key, JSON.stringify(ten));
+    storage.setItem(other.key, JSON.stringify(backup(10)));
+    storage.setItem(nine.key, nineBackup);
+    storage.setItem("avalon.locale", "zh");
+
+    expect(await local.summary()).toBeNull();
+    expect(storage.getItem(other.key)).toBeNull();
+    expect(storage.getItem(nine.key)).toBe(nineBackup);
+    expect(storage.getItem("avalon.locale")).toBe("zh");
+    await expect(local.resume(ten.snapshot.gameId, false)).rejects.toMatchObject({ code: "GAME_GONE" });
+    const snapshot = savedGame(23, 0, 9);
+    await local.start(snapshot);
+    await local.release();
+    expect((await local.resume(snapshot.gameId, false)).snapshot).toEqual(snapshot);
+    local.stop();
+  });
   it("refreshes, takes over and rejects the stale tab's writes", async () => {
     vi.useFakeTimers();
     const storage = new MemoryStorage();

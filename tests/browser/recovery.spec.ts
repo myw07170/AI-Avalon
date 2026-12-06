@@ -5,13 +5,29 @@ test.use({ locale: "zh-CN" });
 const key = "avalon:active-game:v1:local";
 const backup = (page: Page) => page.evaluate(key => JSON.parse(localStorage.getItem(key) ?? "null"), key);
 
+test("an old tab cannot restore a retired local save", async ({ page, context }) => {
+  await page.goto("/");
+  await expect(page.getByRole("button", { name: "入座", exact: true })).toBeEnabled();
+  const oldTab = await context.newPage();
+  await oldTab.goto("/favicon.ico");
+  await oldTab.evaluate(key => {
+    localStorage.setItem(key, JSON.stringify({ snapshot: { checkpoint: { state: { config: { playerCount: 10 } } } } }));
+  }, key);
+  await expect.poll(() => backup(page)).toBeNull();
+  await page.getByRole("radio", { name: "9", exact: true }).click();
+  await page.getByRole("button", { name: "入座", exact: true }).click();
+  await expect.poll(async () => (await backup(page))?.snapshot.checkpoint.state.players.length).toBe(9);
+});
+
 test("refresh and save-exit retain the deal and the in-progress human turn", async ({ page }) => {
   const errors: string[] = [];
   page.on("pageerror", error => errors.push(error.message));
   await page.goto("/");
+  await page.getByRole("radio", { name: "9", exact: true }).click();
   await page.getByRole("button", { name: "入座", exact: true }).click();
   await expect(page.getByRole("button", { name: "保存并退出", exact: true })).toBeVisible();
   const initial = await backup(page);
+  expect(initial.snapshot.checkpoint.state.players).toHaveLength(9);
   await page.reload();
   await expect(page.getByRole("heading", { name: "未结束的对局" })).toBeVisible();
   page.on("dialog", dialog => dialog.accept());

@@ -45,7 +45,7 @@ vi.mock("@/lib/supabase/reviews", () => ({
   listGameReviewSummaries: routeMocks.listGameReviewSummaries,
 }));
 
-const post = (body?: unknown): Promise<Response> =>
+const post = (body: unknown = { playerCount: 9 }): Promise<Response> =>
   POST(
     new Request("http://localhost/api/game-sessions", {
       method: "POST",
@@ -94,7 +94,7 @@ describe("/api/game-sessions", () => {
     });
     routeMocks.startGameSession.mockResolvedValue("session-1");
 
-    const response = await post({ llmSource: "user" });
+    const response = await post({ playerCount: 9, llmSource: "user" });
 
     expect(response.status).toBe(200);
     await expect(response.json()).resolves.toEqual({ gameSessionId: "session-1" });
@@ -108,9 +108,15 @@ describe("/api/game-sessions", () => {
       responseHeaders: new Headers(),
     });
 
-    const response = await post({ llmSource: "other" });
+    const response = await post({ playerCount: 9, llmSource: "other" });
 
     expect(response.status).toBe(400);
+    expect(routeMocks.startGameSession).not.toHaveBeenCalled();
+  });
+
+  it.each([{}, { playerCount: 10 }])("在扣额前拒绝缺少人数或十人旧客户端", async body => {
+    routeMocks.requireAuthenticatedUser.mockResolvedValue({ userId: "user-1", responseHeaders: new Headers() });
+    expect((await post(body)).status).toBe(400);
     expect(routeMocks.startGameSession).not.toHaveBeenCalled();
   });
 
