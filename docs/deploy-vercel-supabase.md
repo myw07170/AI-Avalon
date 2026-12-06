@@ -6,7 +6,7 @@
 - Vercel
 - Supabase
 - Email + password auth with email confirmation
-- Initial balance of 1 game credit per account
+- Initial balance of 2 game credits per account
 
 本地开发和 mock 模式不需要 Supabase。公开 remote 部署建议启用认证与额度限制，避免未授权请求消耗模型预算。
 
@@ -47,6 +47,9 @@ Keep `NEXT_PUBLIC_REQUIRE_AUTH=true` on public deployments. The authenticated en
 
 ## Existing database upgrades
 
+Apply [the initial game credits migration](../supabase/migrations/20261205203450_two_initial_game_credits.sql)
+before deploying the updated sign-up copy. It sets the default for new credit records to 2 and preserves existing balances.
+
 ### Watcha Pay sandbox
 
 Apply the `watcha_paid_game_starts` migration before enabling purchase. Configure a sandbox quantity product with a five-game option using `count` as the unit. Set `WATCHA_PAY_API_KEY` and `WATCHA_PAY_ENTITLEMENT_ID` as server environment variables from that same application and sandbox environment. Leave both unset on deployments using site credits alone. [Watcha Pay console](https://pay.watcha.cn/console/account) · [Integration guide](https://pay.watcha.cn/agent.md)
@@ -66,9 +69,9 @@ the new tables or RPC to `anon` or `authenticated`. See [game recovery](game-rec
 for lease behavior, compatibility, and isolated database/browser tests.
 
 For unified account credits, apply `20261005194426_unified_game_credits.sql` together
-with the matching application release. It merges each existing account's free and
-purchased balances into `user_credits.games_remaining`, removes the old balance
-columns, and gives new accounts a default balance of 1. Keep the historical
+with the matching application release. That migration merged each existing account's free and
+purchased balances into `user_credits.games_remaining`, removed the old balance
+columns, and set the default balance to 1. Keep the historical
 migrations unchanged and apply all files in order for a new database.
 
 Pause credit reads and game-start requests and let in-flight requests finish before
@@ -170,7 +173,8 @@ References: [QwenCloud thinking](https://docs.qwencloud.com/developer-guides/tex
 - Sign up with email and password.
 - Confirm the email from the mailbox.
 - Sign in.
-- Start one remote game successfully.
-- Refresh the page and continue the same session.
-- Try starting a second remote game; it should be blocked because the initial credit is already spent.
+- With a new account that has no purchased credits, check that the account shows 2 games remaining.
+- Start a game with the platform model. Refresh and resume the same game, then verify that 1 credit remains.
+- Finish or abandon the first game. Start a second platform game and verify that the balance reaches 0.
+- Finish or abandon the second game. A third platform game should be blocked with an insufficient-credits message.
 - Sign out; `/api/ai` should reject calls without a valid session.

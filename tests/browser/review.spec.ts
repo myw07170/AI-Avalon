@@ -9,12 +9,21 @@ import { messagesFor } from "../../src/i18n/messages";
 
 async function fixture(locale: "zh" | "en", spectator = false, noDecisions = false) {
   const rng = createRng(7);
-  const state = createGame({ config: createConfig(10, { seed: 7 }), humanSeat: null, personas: makePlaceholderPersonas(10), rng });
+  const state = createGame({ config: createConfig(9, { seed: 7 }), humanSeat: null, personas: makePlaceholderPersonas(9), rng });
   const decisions: DecisionRecord[] = [];
   const final = await runGame({ state, client: createMockAiClient(rng), rng, locale, hooks: { onDecision: (record) => { decisions.push(record); } } });
   const view = spectator ? toSpectatorView(final) : toPlayerView(final, 0);
   return createSavedReviewSnapshot({ view, decisions: noDecisions ? [] : decisions, avatarSeed: 17 })!;
 }
+
+test("a stale ten-player review link cannot display the saved game", async ({ page }) => {
+  const review = await fixture("en");
+  review.summary.playerCount = 10;
+  await page.addInitScript(() => localStorage.setItem("avalon.locale", "en"));
+  await page.route("**/api/game-sessions/*/review", route => route.fulfill({ json: { review } }));
+  await page.goto("/reviews/retired-game");
+  await expect(page.getByText(messagesFor("en").history.unavailable, { exact: true })).toBeVisible();
+});
 
 for (const locale of ["zh", "en"] as const) {
   for (const width of [390, 768, 1440]) {

@@ -53,7 +53,7 @@ const snapshot: SavedReviewSnapshot = {
     evilScore: 1,
     aiCallsUsed: 12,
   },
-  view: {} as SavedReviewSnapshot["view"],
+  view: { players: Array.from({ length: 5 }, (_, id) => ({ id })) } as SavedReviewSnapshot["view"],
   decisions: [],
   avatarSeed: 123,
 };

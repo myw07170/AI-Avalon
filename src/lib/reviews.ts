@@ -1,5 +1,6 @@
 import type { DecisionRecord } from "@/lib/ai/orchestrator";
 import type { AnyView, PlayerId, Team, WinReason } from "@/lib/game";
+import { isPlayablePlayerCount } from "@/lib/game/config";
 
 export const REVIEW_SCHEMA_VERSION = 1;
 
@@ -35,7 +36,7 @@ export function createSavedReviewSnapshot({
   avatarSeed: number;
   savedAt?: string;
 }): SavedReviewSnapshot | null {
-  if (!view?.reveal) return null;
+  if (!view?.reveal || !isPlayablePlayerCount(view.players.length)) return null;
 
   return {
     schemaVersion: REVIEW_SCHEMA_VERSION,
@@ -64,8 +65,11 @@ export function isSavedReviewSnapshot(value: unknown): value is SavedReviewSnaps
     typeof candidate.avatarSeed === "number" &&
     typeof candidate.summary === "object" &&
     candidate.summary !== null &&
+    isPlayablePlayerCount(candidate.summary.playerCount) &&
     typeof candidate.view === "object" &&
     candidate.view !== null &&
+    Array.isArray(candidate.view.players) &&
+    candidate.view.players.length === candidate.summary.playerCount &&
     Array.isArray(candidate.decisions)
   );
 }

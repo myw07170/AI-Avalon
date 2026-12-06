@@ -118,7 +118,7 @@ test("two browsers recover the same platform session, take over, and keep the or
   const second = await secondContext.newPage();
   try {
     await signIn(first);
-    await expectAccountCredits(first, 1);
+    await expectAccountCredits(first, 2);
     await first.getByRole("button", { name: "入座", exact: true }).click();
     await expect(first.getByRole("button", { name: "保存并退出", exact: true })).toBeVisible();
     const stored = await db.query<{ game_session_id: string; snapshot: { gameId: string } }>("select game_session_id,snapshot from public.active_games where user_id=$1", [userId]);
@@ -145,8 +145,8 @@ test("two browsers recover the same platform session, take over, and keep the or
     const row = await db.query<{ game_session_id: string }>("select game_session_id from public.active_games where user_id=$1", [userId]);
     expect(row.rows[0]!.game_session_id).toBe(sessionId);
     const credits = await db.query<{ remaining: number }>("select games_remaining as remaining from public.user_credits where user_id=$1", [userId]);
-    expect(credits.rows[0]!.remaining).toBe(0);
-    await expectAccountCredits(second, 0);
+    expect(credits.rows[0]!.remaining).toBe(1);
+    await expectAccountCredits(second, 1);
     const sessions = await db.query<{ count: number }>("select count(*)::int as count from public.game_sessions where user_id=$1", [userId]);
     expect(sessions.rows[0]!.count).toBe(1);
   } finally { await firstContext.close(); await secondContext.close(); }

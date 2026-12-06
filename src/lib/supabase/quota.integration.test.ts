@@ -110,7 +110,7 @@ describe("unified account credits", () => {
     expect(await remaining(balance.user)).toBe(balance.remaining);
   });
 
-  it("stores only one balance and defaults new accounts to 1", async () => {
+  it("stores only one balance and defaults new accounts to 2", async () => {
     const columns = await db.query<{ column_name: string }>(
       "select column_name from information_schema.columns where table_schema='public' and table_name='user_credits'",
     );
@@ -118,10 +118,10 @@ describe("unified account credits", () => {
       ["user_id", "games_remaining", "created_at", "updated_at"].sort(),
     );
     const user = await newUser();
-    expect(await remaining(user)).toBe(1);
+    expect(await remaining(user)).toBe(2);
     await expect(db.query("update public.user_credits set games_remaining=-1 where user_id=$1", [user])).rejects.toThrow();
     await expect(db.query("update public.user_credits set games_remaining=null where user_id=$1", [user])).rejects.toThrow();
-    expect(await remaining(user)).toBe(1);
+    expect(await remaining(user)).toBe(2);
   });
 
   it("preserves existing sessions and continues counting AI calls without another debit", async () => {
@@ -139,7 +139,7 @@ describe("unified account credits", () => {
   it("rebuilds missing credits on read and never resets existing balances", async () => {
     const user = await newUser();
     await db.query("delete from public.user_credits where user_id=$1", [user]);
-    expect(await readUserCredits(user)).toEqual({ gamesRemaining: 1 });
+    expect(await readUserCredits(user)).toEqual({ gamesRemaining: 2 });
     for (const balance of [0, 3]) {
       await db.query("update public.user_credits set games_remaining=$2 where user_id=$1", [user, balance]);
       expect(await readUserCredits(user)).toEqual({ gamesRemaining: balance });
@@ -149,8 +149,8 @@ describe("unified account credits", () => {
   });
 
   it.each([
-    { rpc: "start_game_session", balance: 0 },
-    { rpc: "start_user_llm_game_session", balance: 1 },
+    { rpc: "start_game_session", balance: 1 },
+    { rpc: "start_user_llm_game_session", balance: 2 },
   ])("rebuilds a missing balance before $rpc", async ({ rpc, balance }) => {
     const user = await newUser();
     await db.query("delete from public.user_credits where user_id=$1", [user]);
@@ -160,8 +160,8 @@ describe("unified account credits", () => {
 
   it("charges platform games until exhausted and allows custom models at zero", async () => {
     const user = await newUser();
-    await db.query("update public.user_credits set games_remaining=3 where user_id=$1", [user]);
-    for (const balance of [2, 1, 0]) {
+    expect(await remaining(user)).toBe(2);
+    for (const balance of [1, 0]) {
       await serviceQuery("select public.start_game_session($1, 250)", [user]);
       expect(await remaining(user)).toBe(balance);
     }
@@ -171,13 +171,14 @@ describe("unified account credits", () => {
     const sessions = await db.query<{ llm_source: string; ai_call_limit: number }>(
       "select llm_source,ai_call_limit from public.game_sessions where user_id=$1", [user],
     );
-    expect(sessions.rows.filter(row => row.llm_source === "platform")).toHaveLength(3);
+    expect(sessions.rows.filter(row => row.llm_source === "platform")).toHaveLength(2);
     expect(sessions.rows.filter(row => row.llm_source === "user")).toHaveLength(1);
     expect(sessions.rows.every(row => row.ai_call_limit === 250)).toBe(true);
   });
 
   it("rejects competing starts after the last credit is spent", async () => {
     const user = await newUser();
+    await serviceQuery("select public.start_game_session($1, 250)", [user]);
     const results = await Promise.allSettled([
       serviceQuery("select public.start_game_session($1, 250)", [user]),
       serviceQuery("select public.start_game_session($1, 250)", [user]),
@@ -197,7 +198,7 @@ describe("unified account credits", () => {
     `);
     try {
       await expect(serviceQuery("select public.start_game_session($1, 250)", [user])).rejects.toThrow("TEST_SESSION_FAILURE");
-      expect(await remaining(user)).toBe(1);
+      expect(await remaining(user)).toBe(2);
       const sessions = await db.query("select id from public.game_sessions where user_id=$1", [user]);
       expect(sessions.rows).toHaveLength(0);
     } finally {

@@ -1,9 +1,9 @@
 import { createConfig, createGame, createRng, makePlaceholderPersonas } from "../game";
 import type { ActiveGameSnapshot } from "./snapshot";
 
-export function savedGame(seed = 42, humanSeat: number | null = null): ActiveGameSnapshot {
+export function savedGame(seed = 42, humanSeat: number | null = null, playerCount = 5): ActiveGameSnapshot {
   const rng = createRng(seed);
-  const state = createGame({ config: createConfig(5, { seed }), humanSeat, personas: makePlaceholderPersonas(humanSeat === null ? 5 : 4), rng });
+  const state = createGame({ config: createConfig(playerCount, { seed }), humanSeat, personas: makePlaceholderPersonas(humanSeat === null ? playerCount : playerCount - 1), rng });
   return {
     schemaVersion: 1, gameId: crypto.randomUUID(), gameSessionId: null, savedAt: new Date().toISOString(),
     checkpoint: { state, batch: null }, decisions: [], rngState: rng.getState(), humanSeat, avatarSeed: 55,

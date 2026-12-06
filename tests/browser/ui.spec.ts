@@ -176,7 +176,8 @@ for (const locale of ["zh", "en"] as const) {
           if (width === 390) await expect(start).toBeInViewport({ ratio: 1 });
         };
         await checkStartPosition(msg.setup.submit);
-        for (const count of [5, 6, 7, 8, 9, 10]) {
+        await expect(seats.getByRole("radiogroup", { name: msg.setup.playerCount }).getByRole("radio")).toHaveCount(5);
+        for (const count of [5, 6, 7, 8, 9]) {
           await page.getByRole("radio", { name: String(count), exact: true }).click();
           await expect(page.getByRole("radio", { name: String(count), exact: true })).toHaveAttribute("aria-checked", "true");
           await checkPanels();
@@ -203,13 +204,13 @@ for (const locale of ["zh", "en"] as const) {
         await checkPanels();
         await page.getByRole("button", { name: msg.setup.sitDown, exact: true }).click();
         await checkPanels();
-        await page.getByRole("radio", { name: "10", exact: true }).click();
-        await expect(page.getByRole("radio", { name: "10", exact: true })).toHaveAttribute("aria-checked", "true");
-        await expect(page.getByRole("radio", { name: "10", exact: true })).not.toHaveCSS("box-shadow", "none");
-        await expect(page.getByRole("radio", { name: "10", exact: true })).toHaveCSS("opacity", "1");
+        await page.getByRole("radio", { name: "9", exact: true }).click();
+        await expect(page.getByRole("radio", { name: "9", exact: true })).toHaveAttribute("aria-checked", "true");
+        await expect(page.getByRole("radio", { name: "9", exact: true })).not.toHaveCSS("box-shadow", "none");
+        await expect(page.getByRole("radio", { name: "9", exact: true })).toHaveCSS("opacity", "1");
         await expect(seats).toHaveCSS("background-color", "rgb(11, 29, 43)");
         const faces = await page.locator("[data-portrait-index]:visible").evaluateAll((elements) => elements.map((element) => element.getAttribute("data-portrait-index")));
-        expect(new Set(faces).size).toBe(10);
+        expect(new Set(faces).size).toBe(9);
         if (width === 390) {
           await page.evaluate(() => window.scrollTo(0, 0));
           const boxes = await seatButtons.evaluateAll((elements) => elements.map((element) => {
@@ -229,7 +230,7 @@ for (const locale of ["zh", "en"] as const) {
         if (width >= 1280) {
           for (const height of [600, 950, 1200]) {
             await page.setViewportSize({ width, height });
-            for (const count of [5, 10]) {
+            for (const count of [5, 9]) {
               await page.getByRole("radio", { name: String(count), exact: true }).click();
               await expect(page.getByRole("radio", { name: String(count), exact: true })).toHaveAttribute("aria-checked", "true");
               await checkPanels();
@@ -425,7 +426,7 @@ test("mobile spectator controls and speech reading position", async ({ page }) =
   });
   await page.goto("/");
   await page.addStyleTag({ content: "nextjs-portal { display: none !important; }" });
-  await page.getByRole("radio", { name: "10", exact: true }).click();
+  await page.getByRole("radio", { name: "9", exact: true }).click();
   await page.getByRole("button", { name: msg.setup.standUp, exact: true }).click();
   await page.getByRole("button", { name: msg.setup.spectate, exact: true }).click();
   const start = page.getByRole("button", { name: msg.spectator.start, exact: true });

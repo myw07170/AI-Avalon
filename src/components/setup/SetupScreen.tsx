@@ -10,7 +10,7 @@
 import { useAtomValue, useSetAtom } from "jotai";
 import { useState, type Dispatch, type SetStateAction } from "react";
 import { useLocale, useMessages } from "@/i18n/useMessages";
-import { MAX_PLAYERS, MIN_PLAYERS, type MissionConfig } from "@/lib/game";
+import { MAX_PLAYABLE_PLAYERS, MIN_PLAYERS, type MissionConfig } from "@/lib/game";
 import { cn } from "@/lib/utils";
 import { assignPersonas } from "@/lib/persona-catalog";
 import { createSeatAvatarSeed, PREVIEW_AVATAR_SEED } from "@/lib/seat-avatar";
@@ -39,7 +39,7 @@ import {
 } from "./setup-model";
 
 const PLAYER_COUNTS = Array.from(
-  { length: MAX_PLAYERS - MIN_PLAYERS + 1 },
+  { length: MAX_PLAYABLE_PLAYERS - MIN_PLAYERS + 1 },
   (_, i) => MIN_PLAYERS + i,
 );
 
@@ -119,7 +119,7 @@ export function SetupScreen({ draft, onDraftChange }: SetupScreenProps) {
       <div className="grid min-w-0 gap-5 xl:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] xl:items-start">
         <section aria-label={msg.ui.seats} className="lobby-table flex min-w-0 flex-col gap-4 p-3.5 sm:p-5">
           <Field label={msg.setup.playerCount}>
-            <div role="radiogroup" aria-label={msg.setup.playerCount} className="grid grid-cols-6 gap-1.5 sm:gap-2">
+            <div role="radiogroup" aria-label={msg.setup.playerCount} className="grid grid-cols-5 gap-1.5 sm:gap-2">
               {PLAYER_COUNTS.map((count) => (
                 <Choice
                   key={count}

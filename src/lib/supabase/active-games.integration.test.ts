@@ -30,6 +30,10 @@ import { startActiveGame, verifyActiveGameRequest, authorizeActiveGameAiCall, fi
 
 let db: PGlite;
 let user: string;
+const migrationGames = [9, 10].map(count => ({
+  count, userId: crypto.randomUUID(), writerId: crypto.randomUUID(),
+  snapshot: { ...savedGame(7, 0, count), aiMode: "remote" as const },
+}));
 const request = (method: string, body?: unknown) => new Request("http://localhost/api/active-game", { method, ...(body === undefined ? {} : { headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }) });
 async function command(operation: string, payload: unknown = {}, owner = user) {
   return db.transaction(async tx => {
@@ -52,7 +56,19 @@ beforeAll(async () => {
     alter default privileges in schema public grant all on tables to service_role;
   `);
   const migrations = new URL("../../../supabase/migrations/", import.meta.url);
-  for (const file of readdirSync(migrations).filter(f => f.endsWith(".sql")).sort()) await db.exec(readFileSync(new URL(file, migrations), "utf8"));
+  for (const file of readdirSync(migrations).filter(f => f.endsWith(".sql")).sort()) {
+    if (file.endsWith("_retire_ten_player_games.sql")) {
+      for (const { count, userId, snapshot, writerId } of migrationGames) {
+        await db.query("insert into auth.users(id) values ($1)", [userId]);
+        await command("start", { snapshot, writerId, aiCallLimit: 100 }, userId);
+        const review = { summary: { playerCount: count }, view: { players: snapshot.checkpoint.state.players } };
+        await db.query(`insert into public.game_sessions
+          (user_id, status, ended_at, ai_call_limit, player_count, review_version, review_snapshot)
+          values ($1, 'ended', now(), 100, $2, 1, $3)`, [userId, count, JSON.stringify(review)]);
+      }
+    }
+    await db.exec(readFileSync(new URL(file, migrations), "utf8"));
+  }
   mocked.rpc.mockImplementation(async (_name, args) => {
     try {
       const data = _name === "reserve_tts_quota"
@@ -78,6 +94,35 @@ function reserveVoice(owner: string, characters: number) {
     return response.rows[0]!.allowed;
   });
 }
+
+describe("retiring ten-player games", () => {
+  it.each(migrationGames)("cleans only the retired size and preserves billing ($count seats)", async ({ count, userId, snapshot, writerId }) => {
+    const { rows } = await db.query(`select
+      (select count(*)::int from public.active_games where user_id=$1) as saves,
+      count(review_snapshot)::int as reviews, count(player_count)::int as summaries,
+      count(*) filter (where status='active')::int as active_sessions, count(*)::int as sessions
+      from public.game_sessions where user_id=$1`, [userId]);
+    const retained = count === 9 ? 1 : 0;
+    expect(rows[0]).toEqual({ saves: retained, reviews: retained, summaries: retained, active_sessions: retained, sessions: 2 });
+    const resume = command("resume", { gameId: snapshot.gameId, writerId }, userId);
+    if (retained) expect((await resume).snapshot.checkpoint.state.config.playerCount).toBe(9);
+    else await expect(resume).rejects.toThrow("GAME_GONE");
+  });
+
+  it("rejects a ten-player start before charging and prevents old database clients from restoring a review", async () => {
+    const snapshot = { ...savedGame(7, 0, 10), aiMode: "remote" };
+    const payload = { snapshot, writerId: crypto.randomUUID(), aiCallLimit: 100 };
+    const balance = () => db.query("select games_remaining from public.user_credits where user_id=$1", [user]);
+    const before = (await balance()).rows;
+    expect((await startRoute(request("POST", payload))).status).toBe(400);
+    await expect(command("start", payload)).rejects.toThrow(/player_count/);
+    expect((await balance()).rows).toEqual(before);
+    expect((await command("read"))).toBeNull();
+    const retired = migrationGames.find(game => game.count === 10)!;
+    await expect(db.query("update public.game_sessions set player_count=10, review_snapshot=$2 where user_id=$1",
+      [retired.userId, JSON.stringify({ summary: { playerCount: 10 }, view: { players: snapshot.checkpoint.state.players } })])).rejects.toThrow(/player_count/);
+  });
+});
 
 describe("Watcha paid game starts", () => {
   const makeStart = () => ({ snapshot: { ...savedGame(), aiMode: "remote" as const }, writerId: crypto.randomUUID() });
@@ -234,7 +279,7 @@ describe("authenticated speech synthesis", () => {
       expect(response.status).toBe(200);
       expect(response.headers.get("content-type")).toBe("audio/mpeg");
       expect(mocked.synthesize.mock.calls[0]?.slice(1, 3)).toEqual([publicText, 1]);
-      expect((await db.query("select games_remaining from public.user_credits where user_id=$1", [user])).rows).toEqual([{ games_remaining: 1 }]);
+      expect((await db.query("select games_remaining from public.user_credits where user_id=$1", [user])).rows).toEqual([{ games_remaining: 2 }]);
 
       const nextHandle = { ...handle, revision: 2 };
       const humanSpeech = { ...aiSpeech, seq: 1, playerId: 0, content: "Human turn" };
@@ -307,6 +352,7 @@ describe("authenticated speech synthesis", () => {
 
 describe("active game SQL and authenticated routes", () => {
   it("atomically charges once, enforces a single slot and resumes without credits", async () => {
+    await db.query("update public.user_credits set games_remaining=1 where user_id=$1", [user]);
     const snapshot = { ...savedGame(), aiMode: "remote" as const };
     const payload = { snapshot, writerId: crypto.randomUUID() };
     const first = await startActiveGame(user, payload);
@@ -348,7 +394,7 @@ describe("active game SQL and authenticated routes", () => {
     const snapshot = { ...savedGame(), aiMode: "remote" as const, model: { provider: "openai" as const, model: "test-model" } };
     const first = (await startActiveGame(user, { snapshot, writerId: crypto.randomUUID() }))!;
     const credits = await db.query<{ remaining: number }>("select games_remaining as remaining from public.user_credits where user_id=$1", [user]);
-    expect(credits.rows[0]!.remaining).toBe(1);
+    expect(credits.rows[0]!.remaining).toBe(2);
     expect(JSON.stringify(first.snapshot)).not.toContain("apiKey");
     await expect(authorizeActiveGameAiCall(user, first.snapshot.gameSessionId!, JSON.stringify(first.handle), "platform")).rejects.toThrow();
     await expect(authorizeActiveGameAiCall(user, first.snapshot.gameSessionId!, JSON.stringify(first.handle), "user")).resolves.toBe(true);

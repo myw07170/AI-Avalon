@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import { APP_THEME_COLOR } from "@/theme/theme";
+import { RetiredSaveCleanup } from "@/components/RetiredSaveCleanup";
 import "./globals.css";
 
 const geistSans = Geist({ variable: "--font-geist-sans", subsets: ["latin"] });
@@ -22,6 +23,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="zh-CN" className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}>
       <body className="flex min-h-full flex-col overflow-x-hidden bg-ink font-sans text-vellum">
+        <RetiredSaveCleanup />
         {children}
       </body>
     </html>

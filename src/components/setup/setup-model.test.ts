@@ -21,7 +21,7 @@ import {
   type SetupDraft,
 } from "./setup-model";
 
-const COUNTS = [5, 6, 7, 8, 9, 10] as const;
+const COUNTS = [5, 6, 7, 8, 9] as const;
 
 describe("previewSetup", () => {
   it("5、6 人局没有自由位，且给的是空组合而不是空选项表", () => {
@@ -42,7 +42,6 @@ describe("previewSetup", () => {
       7: { slots: 1, good: 4, evil: 3 },
       8: { slots: 1, good: 5, evil: 3 },
       9: { slots: 1, good: 6, evil: 3 },
-      10: { slots: 2, good: 6, evil: 4 },
     } as const;
 
     for (const count of COUNTS) {
@@ -57,15 +56,8 @@ describe("previewSetup", () => {
     }
   });
 
-  it("10 人局的选项是成对的，没有「只选莫德雷德」这种半配置", () => {
-    const preview = previewSetup(defaultDraft(10));
-    expect(preview.evilOptions).toEqual([
-      ["MORDRED", "OBERON"],
-      ["MORDRED", "MINION"],
-      ["OBERON", "MINION"],
-      ["MINION", "MINION"],
-    ]);
-    for (const option of preview.evilOptions) expect(option).toHaveLength(2);
+  it("拒绝提交旧的十人草稿", () => {
+    expect(() => finalizeConfig(defaultDraft(10), 1)).toThrow();
   });
 
   it("每个人数的每一种选项都能开局", () => {
@@ -112,7 +104,7 @@ describe("previewSetup", () => {
   });
 
   it("人数越界只回一条错误，且不抛", () => {
-    for (const count of [4, 11, 5.5]) {
+    for (const count of [4, 10, 11, 5.5]) {
       const preview = previewSetup({
         playerCount: count,
         humanSeat: 0,
@@ -153,12 +145,12 @@ describe("presetOptionIndex", () => {
 
 describe("草稿变更", () => {
   it("换人数会重置座位和自由位——旧值在新人数下可能非法", () => {
-    let draft: SetupDraft = defaultDraft(10);
-    draft = withEvilOption(draft, 3); // 爪牙+爪牙，9 人局装不下
+    let draft: SetupDraft = defaultDraft(9);
+    draft = withEvilOption(draft, 2); // 6 人局没有自由位
     draft = withHumanSeat(draft, 8); // 座位 8 在 6 人局越界
     draft = withRolePreference(draft, "MINION");
     draft = withPersonaSelection(draft, 1, "persona-01");
-    expect(draft.evilOptionIndex).toBe(3);
+    expect(draft.evilOptionIndex).toBe(2);
     expect(draft.humanSeat).toBe(8);
     expect(draft.rolePreference).toBe("MINION");
 
@@ -283,11 +275,11 @@ describe("草稿变更", () => {
   });
 
   it("坏人自由位变化后保留不再存在的角色偏好", () => {
-    const draft = withRolePreference(defaultDraft(10), "MORDRED");
+    const draft = withRolePreference(defaultDraft(9), "MORDRED");
     expect(draft.rolePreference).toBe("MORDRED");
 
-    const next = withEvilOption(draft, 2); // 奥伯伦 + 爪牙，没有莫德雷德
-    expect(previewSetup(next).selectedEvil).toEqual(["OBERON", "MINION"]);
+    const next = withEvilOption(draft, 1); // 奥伯伦
+    expect(previewSetup(next).selectedEvil).toEqual(["OBERON"]);
     expect(next.rolePreference).toBe("MORDRED");
   });
 
@@ -322,9 +314,9 @@ describe("finalizeConfig", () => {
   });
 
   it("roles 跟着自由位的选择走", () => {
-    const draft = withEvilOption(defaultDraft(10), 3); // 爪牙+爪牙
+    const draft = withEvilOption(defaultDraft(9), 2); // 爪牙
     const config = finalizeConfig(draft, 1);
-    expect(config.roles.filter((r) => r === "MINION")).toHaveLength(2);
+    expect(config.roles.filter((r) => r === "MINION")).toHaveLength(1);
     expect(config.roles).not.toContain("MORDRED");
   });
 });

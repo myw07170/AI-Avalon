@@ -99,7 +99,7 @@ export const en: Messages = {
   auth: {
     title: "Sign in to play",
     description:
-      "The public deployment uses the remote model. Each account starts with 1 game credit. Confirm your email to start playing.",
+      "The public deployment uses the remote model. Each account starts with 2 game credits. Confirm your email to start playing.",
     loading: "Checking your session...",
     modeLabel: "Sign in or sign up",
     signInTab: "Sign in",
