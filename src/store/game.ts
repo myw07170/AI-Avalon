@@ -561,7 +561,8 @@ const presentSpeechAtom = atom(null, async (get, set, seq: number) => {
     if (active && player && !controller.signal.aborted) {
       const cloudHandle = isClientAuthRequired ? persistence?.envelope?.handle ?? null : null;
       const completed = await player.play({
-        gameId, seq, playerId: speech.playerId, text, locale: get(gameLocaleAtom), cloudHandle,
+        gameId, seq, playerId: speech.playerId, avatarSeed: get(seatAvatarSeedAtom),
+        text, locale: get(gameLocaleAtom), cloudHandle,
       }, controller.signal, () => {
         if (get(speechTaskAtom)?.controller === controller && !controller.signal.aborted) {
           set(speechTaskAtom, { controller, speech: { ...active, status: "playing" } });

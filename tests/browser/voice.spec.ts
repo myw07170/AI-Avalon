@@ -3,7 +3,7 @@ import { messagesFor } from "../../src/i18n/messages";
 import { createConfig, createGame, createRng, makePlaceholderPersonas } from "../../src/lib/game";
 
 interface SpeechFixture {
-  heard: { text: string; lang: string }[];
+  heard: { text: string; lang: string; voice: string }[];
   paused: boolean;
   cancellations: number;
   finish: () => void;
@@ -39,13 +39,17 @@ async function fixture(page: Page, language: "zh" | "en") {
       },
     };
     window.speechFixture = speech;
+    // Allow fixture voices on the native utterance, even on a headless machine.
+    Object.defineProperty(SpeechSynthesisUtterance.prototype, "voice", { writable: true, value: null });
+    const lang = language === "zh" ? "zh-CN" : "en-US";
+    const voices = ["Female", "Male"].map(name => ({ name, lang, voiceURI: name }));
     Object.defineProperty(window, "speechSynthesis", {
       value: {
         get paused() { return speech.paused; },
-        getVoices: () => [],
+        getVoices: () => voices,
         speak: (utterance: SpeechSynthesisUtterance) => {
           current = utterance;
-          speech.heard.push({ text: utterance.text, lang: utterance.lang });
+          speech.heard.push({ text: utterance.text, lang: utterance.lang, voice: utterance.voice?.name ?? "" });
           utterance.dispatchEvent(new Event("start"));
         },
         pause: () => { speech.paused = true; },
@@ -64,8 +68,17 @@ const savedSpeeches = (page: Page) => page.evaluate(() => {
   const saved = JSON.parse(localStorage.getItem("avalon:active-game:v1:local") ?? "null");
   const generated = saved?.snapshot.checkpoint.state.speeches ?? [];
   const shown = saved?.snapshot.presentedState?.speeches ?? generated;
-  return { generated, shown } as Record<"generated" | "shown", { seq: number; content: string }[]>;
+  return { generated, shown } as Record<"generated" | "shown", { seq: number; playerId: number; content: string }[]>;
 });
+
+async function expectVoiceMatchesPortrait(page: Page) {
+  const speaker = (await savedSpeeches(page)).shown.at(-1)!;
+  const portrait = page.locator("[data-portrait-index]:visible").nth(speaker.playerId);
+  const index = Number(await portrait.getAttribute("data-portrait-index"));
+  expect((await heard(page)).at(-1)).toMatchObject({
+    text: speaker.content, voice: [1, 3, 6, 8].includes(index) ? "Female" : "Male",
+  });
+}
 
 test("Chinese spectator prepares speech ahead and waits for manual playback after pause, skip, and recovery", async ({ page }) => {
   const msg = messagesFor("zh");
@@ -86,7 +99,8 @@ test("Chinese spectator prepares speech ahead and waits for manual playback afte
   await expect.poll(() => heard(page)).toHaveLength(1);
   const opening = (await savedSpeeches(page)).shown[0]!;
   expect(opening.seq).toBe(0);
-  expect(requests[0]).toEqual({ playerId: expect.any(Number), text: opening.content });
+  expect(requests[0]).toEqual({ playerId: opening.playerId, avatarSeed: seed, text: opening.content });
+  await expectVoiceMatchesPortrait(page);
   expect((await heard(page))[0]?.lang).toBe("zh-CN");
   await expect(feed.getByText(opening.content, { exact: true })).toBeVisible();
   await expect(page.getByText(/正在发言$/, { exact: false })).toBeVisible();
@@ -107,6 +121,7 @@ test("Chinese spectator prepares speech ahead and waits for manual playback afte
   expect(await heard(page)).toHaveLength(1);
   await next.click();
   await expect.poll(() => heard(page)).toHaveLength(2);
+  await expectVoiceMatchesPortrait(page);
   await skip.click();
   await expect.poll(() => page.evaluate(() => window.speechFixture.cancellations)).toBe(1);
   await expect(next).toBeEnabled();
@@ -124,6 +139,7 @@ test("Chinese spectator prepares speech ahead and waits for manual playback afte
   await expect(feed.locator("ol > li")).toHaveCount(saved.shown.length);
   await next.click();
   await expect.poll(() => heard(page)).toHaveLength(4);
+  await expectVoiceMatchesPortrait(page);
   expect((await savedSpeeches(page)).shown).toHaveLength(saved.shown.length + 1);
 });
 
@@ -150,6 +166,7 @@ test("English seated play reads AI only after a cloud error and remembers mute",
   await expect.poll(() => heard(page)).toHaveLength(1);
   expect((await heard(page))[0]).toMatchObject({ lang: "en-US", text: expect.not.stringContaining(humanSpeech) });
   expect((await savedSpeeches(page)).shown).toHaveLength(2);
+  await expectVoiceMatchesPortrait(page);
 
   const voice = page.getByRole("button", { name: msg.voice.toggle, exact: true });
   await voice.click();

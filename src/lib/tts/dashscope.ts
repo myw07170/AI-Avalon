@@ -39,12 +39,12 @@ export function readTtsConfig(): TtsConfig | null {
 
 export function synthesizeSpeech(
   config: TtsConfig,
-  text: string,
-  playerId: number,
+  speech: { text: string; avatarSeed: number; playerId: number },
   signal: AbortSignal,
   timeoutMs = TIMEOUT_MS,
 ): Promise<Uint8Array<ArrayBuffer>> {
   if (signal.aborted) return Promise.reject(signal.reason);
+  const { gender, rate, pitch } = seatVoice(speech);
 
   return new Promise((resolve, reject) => {
     const taskId = randomUUID();
@@ -95,7 +95,9 @@ export function synthesizeSpeech(
         model: MODEL,
         parameters: {
           text_type: "PlainText",
-          ...seatVoice(playerId),
+          voice: gender === "male" ? "longanlufeng" : "longanlingxin",
+          rate,
+          pitch,
           format: "mp3",
           sample_rate: 22050,
         },
@@ -120,7 +122,7 @@ export function synthesizeSpeech(
         if (header?.task_id !== taskId) return;
         if (header.event === "task-started" && !started) {
           started = true;
-          send("continue-task", { input: { text } });
+          send("continue-task", { input: { text: speech.text } });
           send("finish-task", { input: {} });
         } else if (header.event === "task-finished") {
           finish();

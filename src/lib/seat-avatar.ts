@@ -2,7 +2,12 @@
 import type { PlayerId } from "./game";
 
 export const PREVIEW_AVATAR_SEED = 0xa11ce;
-export const SEAT_PORTRAIT_COUNT = 10;
+/** Row order in the public seat-portraits.webp atlas. */
+export const SEAT_PORTRAIT_GENDERS = [
+  "male", "female", "male", "female", "male",
+  "male", "female", "male", "female", "male",
+] as const;
+export const SEAT_PORTRAIT_COUNT = SEAT_PORTRAIT_GENDERS.length;
 
 function mix32(value: number): number {
   let mixed = value >>> 0;

@@ -9,6 +9,7 @@ export interface SpeechToPlay {
   gameId: string;
   seq: number;
   playerId: number;
+  avatarSeed: number;
   text: string;
   locale: Locale;
   /** Required for cloud saves. Local games send only the public speech. */
@@ -25,6 +26,45 @@ type Playback = {
 const CLOUD_TIMEOUT_MS = 15_000;
 const PLAYBACK_START_TIMEOUT_MS = 4_000;
 const BROWSER_CHUNK_LENGTH = 160;
+const VOICE_LIST_TIMEOUT_MS = 500;
+
+// Web Speech has no standard gender field. Only use explicit labels or known voice IDs.
+function browserVoiceGender(voice: SpeechSynthesisVoice) {
+  const id = (voice.name + " " + voice.voiceURI).toLowerCase().replaceAll("_", "-");
+  if (/\bfemale\b|女声|女性/u.test(id)) return "female";
+  if (/\bmale\b|男声|男性/u.test(id)) return "male";
+  if (/\b(huihui|yaoyao|tingting|xiaoxiao|xiaoyi|zira|jenny|aria|samantha|victoria)(neural)?\b/u.test(id)) return "female";
+  if (/\b(kangkang|yunxi|yunjian|yunyang|david|mark|guy|ryan|daniel|alex)(neural)?\b/u.test(id)) return "male";
+}
+
+function selectBrowserVoice(voices: SpeechSynthesisVoice[], lang: string, gender: "male" | "female") {
+  const language = lang.split("-")[0];
+  const locale = (voice: SpeechSynthesisVoice) => voice.lang.toLowerCase().replaceAll("_", "-");
+  const regional = (voice: SpeechSynthesisVoice) => locale(voice) === lang.toLowerCase();
+  const candidates = voices.filter(voice => locale(voice).split("-")[0] === language)
+    .sort((a, b) => a.voiceURI.localeCompare(b.voiceURI));
+  const matching = candidates.filter(voice => browserVoiceGender(voice) === gender);
+  return matching.find(regional) ?? matching[0] ?? candidates.find(voice => voice.default)
+    ?? candidates.find(regional) ?? candidates[0];
+}
+
+/** Some browsers populate getVoices asynchronously on first use. */
+function waitForVoices(synthesis: SpeechSynthesis, signal: AbortSignal) {
+  return new Promise<void>((resolve) => {
+    const timeout = setTimeout(finish, VOICE_LIST_TIMEOUT_MS);
+    function finish() {
+      clearTimeout(timeout);
+      synthesis.removeEventListener("voiceschanged", changed);
+      signal.removeEventListener("abort", finish);
+      resolve();
+    }
+    function changed() {
+      if (synthesis.getVoices().length) finish();
+    }
+    synthesis.addEventListener("voiceschanged", changed);
+    signal.addEventListener("abort", finish, { once: true });
+  });
+}
 
 function browserChunks(text: string): string[] {
   const characters = Array.from(text);
@@ -50,6 +90,7 @@ function browserChunks(text: string): string[] {
 export class SpeechPlayer {
   private context: AudioContext | null = null;
   private browserOnlyGame: string | null = null;
+  private waitedForVoices = false;
   private paused = false;
   private changePause: ((paused: boolean) => void) | null = null;
 
@@ -84,23 +125,30 @@ export class SpeechPlayer {
     const synthesis = window.speechSynthesis;
     if (!synthesis || typeof window.SpeechSynthesisUtterance !== "function") return false;
     const lang = speech.locale === "zh" ? "zh-CN" : "en-US";
-    const localeVoices = synthesis.getVoices()
-      .filter((voice) => voice.lang.toLowerCase().split("-")[0] === speech.locale);
-    const regionalVoices = localeVoices.filter((voice) => voice.lang.toLowerCase() === lang.toLowerCase());
-    const voices = (regionalVoices.length ? regionalVoices : localeVoices)
-      .sort((a, b) => a.voiceURI.localeCompare(b.voiceURI));
-    const voice = voices.length ? voices[speech.playerId % voices.length] : undefined;
-    const { rate, pitch } = seatVoice(speech.playerId);
+    let voices = synthesis.getVoices();
+    if (!voices.length && !this.waitedForVoices && typeof synthesis.addEventListener === "function") {
+      await waitForVoices(synthesis, signal);
+      if (signal.aborted) return false;
+      this.waitedForVoices = true;
+      voices = synthesis.getVoices();
+    }
+    const { gender, rate, pitch } = seatVoice(speech);
+    let voice = selectBrowserVoice(voices, lang, gender);
 
-    for (const chunk of browserChunks(speech.text)) {
+    let beganSpeaking = false;
+    const playChunk = (chunk: string) => {
+      beganSpeaking = false;
       const utterance = new SpeechSynthesisUtterance(chunk);
-      utterance.lang = lang;
+      utterance.lang = voice?.lang ?? lang;
       if (voice) utterance.voice = voice;
       utterance.rate = rate;
       utterance.pitch = pitch;
 
-      const completed = await this.waitForPlayback(signal, chunk.length * 450 + 5_000, onPlaying, (finish, began) => {
-        utterance.onstart = began;
+      return this.waitForPlayback(signal, chunk.length * 450 + 5_000, onPlaying, (finish, began) => {
+        utterance.onstart = () => {
+          beganSpeaking = true;
+          began();
+        };
         utterance.onend = () => finish(true);
         utterance.onerror = () => finish(false);
         return {
@@ -116,7 +164,16 @@ export class SpeechPlayer {
           },
         };
       });
-      if (!completed) return false;
+    };
+
+    let retried = false;
+    for (const chunk of browserChunks(speech.text)) {
+      if (await playChunk(chunk)) continue;
+      // An installed online voice can be listed but unavailable. Never repeat spoken text.
+      if (signal.aborted || beganSpeaking || !voice || retried) return false;
+      retried = true;
+      voice = selectBrowserVoice(voices.filter(candidate => candidate.localService && candidate !== voice), lang, gender);
+      if (!await playChunk(chunk)) return false;
     }
     return true;
   }
@@ -133,7 +190,7 @@ export class SpeechPlayer {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(speech.cloudHandle
           ? { handle: speech.cloudHandle, seq: speech.seq }
-          : { playerId: speech.playerId, text: speech.text }),
+          : { playerId: speech.playerId, avatarSeed: speech.avatarSeed, text: speech.text }),
         signal: request.signal,
       });
       if (response.status === 204 || response.status === 429) this.browserOnlyGame = speech.gameId;
