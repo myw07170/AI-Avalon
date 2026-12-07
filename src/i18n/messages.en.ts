@@ -59,7 +59,7 @@ export const en: Messages = {
     players: (count: number) => `${count}-player game`, spectator: "Spectator", player: (seat: number) => `Player ${seat}`, saved: "Saved",
   },
   ui: {
-    navigation: "Navigation", menu: "Open menu", closeMenu: "Close menu", menuDescription: "Game history, AI settings and account",
+    navigation: "Navigation",
     lobby: "Round table lobby", lobbyNote: "Choose your seat. Let the deductions begin.", seats: "Choose a seat", configuration: "Game setup",
     overview: "Overview", rounds: "Review navigation", previous: "Previous round", next: "Next round",
     conversation: "Public speech", reasoning: "AI reasoning", noReasoning: "No matching AI reasoning was recorded.",
@@ -201,10 +201,8 @@ export const en: Messages = {
 
   history: {
     title: "Past games",
-    collapseSidebar: "Collapse sidebar",
-    expandSidebar: "Expand sidebar",
-    expandHistory: "Expand past games",
     loading: "Loading history...",
+    retry: "Retry",
     loadingReview: "Loading replay...",
     empty: "Finished remote games will be saved here automatically.",
     localModeEmpty: "Enable account sign-in to show remote game replays here.",
@@ -219,6 +217,7 @@ export const en: Messages = {
     deleting: "Deleting...",
     deleteFailed: "Could not delete this replay. Try again later.",
     deleteAria: (title) => `Delete replay: ${title}`,
+    backHistory: "Back to past games",
     backHome: "Back to home",
     itemTitle: (endedAt, winner) => `${endedAt} · ${winner} won`,
     score: (good, evil) => `Good ${good} / Evil ${evil}`,

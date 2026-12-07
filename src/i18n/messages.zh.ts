@@ -80,7 +80,7 @@ export const zh = {
     players: (count: number) => `${count} 人局`, spectator: "观战", player: (seat: number) => `${seat} 号玩家`, saved: "保存于",
   },
   ui: {
-    navigation: "导航", menu: "打开菜单", closeMenu: "关闭菜单", menuDescription: "历史对局、AI 设置与账号",
+    navigation: "导航",
     lobby: "圆桌大厅", lobbyNote: "选好座位，开启一场推理与博弈。", seats: "选择座位", configuration: "对局配置",
     overview: "总览", rounds: "复盘导航", previous: "上一轮", next: "下一轮",
     conversation: "公开发言", reasoning: "AI 心证", noReasoning: "没有对应的 AI 心证记录。",
@@ -232,13 +232,11 @@ export const zh = {
 
   history: {
     title: "历史复盘",
-    collapseSidebar: "收起侧栏",
-    expandSidebar: "展开侧栏",
-    expandHistory: "展开历史复盘",
     loading: "正在读取历史…",
+    retry: "重试",
     loadingReview: "正在读取复盘…",
-    empty: "remote 对局结束后会自动保存到这里。",
-    localModeEmpty: "启用账号登录后，remote 对局复盘会显示在这里。",
+    empty: "暂无历史复盘。远程对局结束后会自动保存到这里。",
+    localModeEmpty: "本地模式不保存复盘。启用账号登录后，可在这里查看远程对局。",
     unavailable: "历史复盘暂时不可用",
     saveFailed: "对局已结束，但复盘保存失败",
     delete: "删除复盘",
@@ -250,6 +248,7 @@ export const zh = {
     deleting: "删除中…",
     deleteFailed: "删除复盘失败，请稍后再试",
     deleteAria: (title: string) => `删除复盘：${title}`,
+    backHistory: "返回历史复盘",
     backHome: "回到首页",
     itemTitle: (endedAt: string, winner: string) => `${endedAt} · ${winner}获胜`,
     score: (good: number, evil: number) => `好人 ${good} / 坏人 ${evil}`,

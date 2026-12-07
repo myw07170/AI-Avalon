@@ -23,6 +23,7 @@ import {
   setRawErrorAtom,
   userLlmConfigAtom,
 } from "@/store/game";
+import { SetupControls } from "./SetupControls";
 import { RecoveryCard } from "@/components/RecoveryBoundary";
 import { SeatRing } from "@/components/table/SeatRing";
 import {
@@ -180,20 +181,21 @@ export function SetupScreen({ draft, onDraftChange }: SetupScreenProps) {
 
         <section aria-label={msg.ui.configuration} className="min-w-0 space-y-5 border-t border-ink-line pt-5 xl:border-t-0 xl:pt-1">
           <h2 className="font-display text-lg tracking-[var(--track-1)]">{msg.ui.configuration}</h2>
+          <SetupControls draft={draft} onDraftChange={onDraftChange} roles={preview.roles} />
 
           {preview.freeEvilSlots > 0 && (
             <Field label={msg.setup.freeEvilSlots(preview.freeEvilSlots)}>
               <div
                 role="radiogroup"
                 aria-label={msg.setup.freeEvilAria}
-                className={cn("grid grid-cols-2 gap-2", preview.evilOptions.length === 4 && "sm:grid-cols-4")}
+                className="grid grid-cols-3 gap-2"
               >
                 {preview.evilOptions.map((option, index) => (
                   <Choice
                     key={option.join("+")}
                     checked={index === draft.evilOptionIndex}
                     onSelect={() => onDraftChange((d) => withEvilOption(d, index))}
-                    className="min-h-11 px-2 py-2.5 text-xs"
+                    className="min-h-11 min-w-0 whitespace-nowrap px-1 py-2.5 text-xs sm:px-2"
                   >
                     {option.map((role) => msg.roles[role].label).join(" +")}
                   </Choice>

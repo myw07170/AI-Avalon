@@ -8,6 +8,7 @@ import { useMessages } from "@/i18n/useMessages";
 import { toDisplaySeatNumber } from "@/lib/seat-number";
 import { useLocale } from "@/i18n/useMessages";
 import { History, ArrowRight } from "lucide-react";
+import { AccountButton } from "./account/AccountButton";
 import { AppHeader } from "./AppHeader";
 import {
   initializeRecoveryAtom, disposeRecoveryAtom, refreshRecoveryAtom, recoveryCheckedAtom,
@@ -42,7 +43,7 @@ export function RecoveryBoundary({ children }: { children: React.ReactNode }) {
       dispose();
     };
   }, [owner, initialize, dispose]);
-  if (!checked || busy) return <><AppHeader /><main className="mx-auto flex max-w-xl flex-1 flex-col justify-center gap-4 p-8" aria-live="polite">
+  if (!checked || busy) return <><AppHeader account={<AccountButton />} playing={status === "ready" || status === "running" || status === "interrupted"} /><main className="mx-auto flex max-w-xl flex-1 flex-col justify-center gap-4 p-8" aria-live="polite">
     <p>{busy ? msg.recovery.working : msg.recovery.checking}</p>
     {error && <><p role="alert">{error}</p><button className={buttonClass} onClick={() => void refresh()}>{msg.recovery.retry}</button></>}
   </main></>;
