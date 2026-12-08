@@ -8,7 +8,7 @@
  * 所有判定与转移都在 phases/ 下，任何一条规则判断都不该出现在这里。
  */
 import { assertLegal } from "./legal";
-import { reduceAssassination } from "./phases/assassination";
+import { enterAssassination, reduceAssassination } from "./phases/assassination";
 import { reduceDiscussion } from "./phases/discussion";
 import { reduceMission } from "./phases/mission";
 import { reduceMissionResult } from "./phases/missionResult";
@@ -18,7 +18,7 @@ import { reduceTeamBuilding } from "./phases/teamBuilding";
 import { reduceTeamVote } from "./phases/teamVote";
 import {
   EngineError,
-  type GameAction,
+  type EngineAction,
   type GameState,
   type RngFn,
 } from "./types";
@@ -30,11 +30,12 @@ import {
  */
 export function reduce(
   state: GameState,
-  action: GameAction,
+  action: EngineAction,
   _rng: RngFn,
 ): GameState {
   // 非法动作直接抛错，不静默忽略。分派之后的分支因此可以只管转移，不再校验
   assertLegal(state, action);
+  if (action.type === "START_ASSASSINATION") return enterAssassination(state);
 
   switch (state.phase) {
     case "SETUP":

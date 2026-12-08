@@ -10,6 +10,7 @@ const activeSpeechSchema = z.strictObject({ seq: z.number().int().nonnegative(),
 const localSpeechSchema = z.strictObject({
   text: z.string().trim().min(1).max(MAX_TTS_TEXT_LENGTH),
   playerId: z.number().int().min(0).max(9),
+  avatarSeed: z.number().int().min(0).max(0xffffffff),
 });
 
 export async function POST(request: Request): Promise<Response> {
@@ -21,7 +22,7 @@ export async function POST(request: Request): Promise<Response> {
     || request.headers.get("sec-fetch-site") === "cross-site") return respond(400);
 
   const body: unknown = await request.json().catch(() => null);
-  let speech: { text: string; playerId: number };
+  let speech: z.infer<typeof localSpeechSchema>;
 
   if (isAuthRequired()) {
     const input = activeSpeechSchema.safeParse(body);
@@ -41,7 +42,9 @@ export async function POST(request: Request): Promise<Response> {
       const player = state?.players.find(({ id }) => id === latest?.playerId);
       if (!latest || latest.seq !== input.data.seq || !player || player.isHuman) return respond(409);
 
-      const parsed = localSpeechSchema.safeParse({ text: latest.content, playerId: player.id });
+      const parsed = localSpeechSchema.safeParse({
+        text: latest.content, playerId: player.id, avatarSeed: game?.snapshot.avatarSeed,
+      });
       if (!parsed.success) return respond(422);
       speech = parsed.data;
       if (request.signal.aborted) return respond(499);
@@ -58,7 +61,7 @@ export async function POST(request: Request): Promise<Response> {
   }
 
   try {
-    const audio = await synthesizeSpeech(config, speech.text, speech.playerId, request.signal);
+    const audio = await synthesizeSpeech(config, speech, request.signal);
     headers.set("Content-Type", "audio/mpeg");
     return new Response(audio, { headers });
   } catch {

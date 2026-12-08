@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import { reviewFixture } from "./review-fixture";
 import { PGlite } from "@electric-sql/pglite";
 import { createServer, type Server } from "node:http";
 import { readFileSync, readdirSync } from "node:fs";
@@ -152,55 +153,70 @@ test("two browsers recover the same platform session, take over, and keep the or
   } finally { await firstContext.close(); await secondContext.close(); }
 });
 
-test("desktop history and the mobile drawer share requests and deletions", async ({ page }) => {
-  const review = {
-    id: "d6d8a139-bae0-4920-b82f-ebf0157e85d2", endedAt: "2026-02-01T12:00:00Z",
-    playerCount: 5, humanSeat: null, winner: "GOOD", winReason: "ASSASSINATION_MISS",
-    goodScore: 3, evilScore: 1, aiCallsUsed: 25,
-  };
+test("history opens a saved review and supports retry and deletion across viewports", async ({ page }) => {
+  const snapshot = await reviewFixture("zh");
+  const review = { ...snapshot.summary, id: "d6d8a139-bae0-4920-b82f-ebf0157e85d2", endedAt: "2026-02-01T12:00:00Z" };
+  const reviews = [review, ...Array.from({ length: 4 }, (_, i) => ({
+    ...review, id: "older-" + i, endedAt: new Date(Date.UTC(2026, 0, 31 - i, 12)).toISOString(),
+    humanSeat: i % 2 ? null : i, winner: i % 2 ? "GOOD" : "EVIL", goodScore: i % 2 ? 3 : 1, evilScore: i % 2 ? 1 : 3,
+  }))];
   let reads = 0;
   let deleted = false;
-  let failNextRead = false;
+  let offline = false;
   await page.route("**/api/active-game", route => route.fulfill({ json: { summary: null } }));
   await page.route("**/api/game-sessions", route => {
     reads++;
-    if (failNextRead) {
-      failNextRead = false;
-      return route.fulfill({ status: 503, json: {} });
-    }
-    return route.fulfill({ json: { reviews: deleted ? [] : [review] } });
+    if (offline) return route.fulfill({ status: 503, json: {} });
+    return route.fulfill({ json: { reviews: deleted ? reviews.slice(1) : reviews } });
   });
-  await page.route(`**/api/game-sessions/${review.id}/review`, route => {
+  await page.route("**/api/game-sessions/" + review.id + "/review", route => {
+    if (route.request().method() === "GET") return route.fulfill({ json: { review: snapshot } });
     expect(route.request().method()).toBe("DELETE");
     deleted = true;
     return route.fulfill({ json: { id: review.id } });
   });
   await page.setViewportSize({ width: 1280, height: 850 });
   await signIn(page);
-  const entry = page.locator(`a[href="/reviews/${review.id}"]`);
+  expect(reads).toBe(0);
+  await page.getByRole("link", { name: "历史复盘", exact: true }).click();
+  const cards = page.getByRole("main").getByRole("listitem");
+  await expect(cards).toHaveCount(5);
+  await expect(page.getByRole("button", { name: "账户信息" })).toBeVisible();
+  await page.addStyleTag({ content: "nextjs-portal { display: none !important; }" });
+  for (const [width, columns] of [[1280, 3], [768, 2], [390, 1]] as const) {
+    await page.setViewportSize({ width, height: 850 });
+    const tops = await cards.evaluateAll(items => items.map(item => item.getBoundingClientRect().top));
+    expect(tops.filter(top => top === tops[0])).toHaveLength(columns);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+    await page.screenshot({ path: "test-results/ui/history-" + width + ".png", fullPage: true });
+  }
+  const entry = page.locator('a[href="/reviews/' + review.id + '"]');
+  await entry.click();
+  await expect(page.getByRole("tablist")).toBeVisible();
+  await page.getByRole("link", { name: "返回历史复盘" }).click();
   await expect(entry).toBeVisible();
-  expect(reads).toBe(1);
-  await page.setViewportSize({ width: 390, height: 850 });
-  await page.getByRole("button", { name: "打开菜单" }).click();
-  const drawer = page.getByRole("dialog");
-  await expect(drawer.locator(`a[href="/reviews/${review.id}"]`)).toBeVisible();
-  expect(reads).toBe(1);
-  await drawer.getByRole("button", { name: /^删除复盘/ }).click();
-  await page.getByRole("dialog", { name: "删除这条复盘？" }).getByRole("button", { name: "删除", exact: true }).click();
-  await expect(drawer.getByText("remote 对局结束后会自动保存到这里。")).toBeVisible();
-  expect(reads).toBe(2);
-  await page.setViewportSize({ width: 1280, height: 850 });
-  await expect(drawer).toHaveCount(0);
-  await expect(page.getByText("remote 对局结束后会自动保存到这里。")).toBeVisible();
+  await cards.first().getByRole("button", { name: /^删除复盘/ }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "取消", exact: true }).click();
+  await expect(entry).toBeVisible();
+  await cards.first().getByRole("button", { name: /^删除复盘/ }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "删除", exact: true }).click();
   await expect(entry).toHaveCount(0);
-  expect(reads).toBe(2);
-  failNextRead = true;
-  await page.evaluate(() => window.dispatchEvent(new Event("avalon:game-reviews-changed")));
-  await expect(page.locator("aside").getByRole("alert")).toBeVisible();
-  await page.setViewportSize({ width: 390, height: 850 });
-  await page.getByRole("button", { name: "打开菜单" }).click();
-  await expect(drawer.getByText("remote 对局结束后会自动保存到这里。")).toBeVisible();
-  expect(reads).toBe(4);
+  await expect(cards).toHaveCount(4);
+  offline = true;
+  await page.reload();
+  await expect(page.getByRole("main").getByRole("alert")).toBeVisible();
+  offline = false;
+  await page.getByRole("button", { name: "重试", exact: true }).click();
+  await expect(cards).toHaveCount(4);
+  await expect(entry).toHaveCount(0);
+  await page.getByRole("button", { name: "Switch to English" }).click();
+  await expect(page.getByRole("heading", { name: "Past games" })).toBeVisible();
+  await expect(cards.first()).toContainText("Evil wins");
+  await expect(cards.first()).toContainText("Seat 1");
+  reviews.splice(1);
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await expect(page.getByText("Finished remote games will be saved here automatically.")).toBeVisible();
+  await expect(cards).toHaveCount(0);
 });
 
 test("offers checkout from account credits and a rejected start, then refreshes on return", async ({ browser }) => {

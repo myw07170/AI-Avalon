@@ -2,6 +2,7 @@
 import type { Messages } from "@/i18n/messages";
 import {
   ROLE_TEAM,
+  MISSIONS_TO_WIN,
   type AnyView,
   type PlayerId,
   type Role,
@@ -357,7 +358,9 @@ export function describeGameOver(
   return {
     winner,
     winnerLabel: msg.gameOver.winner(msg.team.label[winner]),
-    reasonLabel: msg.gameOver.reason[winReason],
+    reasonLabel: view.reveal.assassination && view.goodScore < MISSIONS_TO_WIN
+      ? msg.strike.earlyResult(view.reveal.assassination.hit, msg.history.score(view.goodScore, view.evilScore))
+      : msg.gameOver.reason[winReason],
     youWon: view.selfTeam === null ? null : view.selfTeam === winner,
     yourRoleLabel: view.selfRole === null ? null : msg.roles[view.selfRole].label,
     strike: strikeOf(view, msg),

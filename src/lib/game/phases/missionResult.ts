@@ -6,14 +6,15 @@
  * 这里写成 GAME_OVER 是最容易犯又最没人察觉的错：好人会莫名其妙直接赢。
  */
 import { MISSIONS_TO_WIN } from "../config";
-import { createPending, type GameAction, type GameState } from "../types";
+import type { GameAction, GameState } from "../types";
+import { enterAssassination } from "./assassination";
 import { endGame, enterNextMission, unexpectedAction } from "./transitions";
 
 export function reduceMissionResult(state: GameState, action: GameAction): GameState {
   if (action.type !== "NEXT") throw unexpectedAction(state, action);
 
   if (state.goodScore >= MISSIONS_TO_WIN) {
-    return { ...state, phase: "ASSASSINATION", pending: createPending() };
+    return enterAssassination(state);
   }
   if (state.evilScore >= MISSIONS_TO_WIN) {
     return endGame(state, "EVIL", "THREE_MISSIONS");

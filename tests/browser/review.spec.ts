@@ -1,23 +1,11 @@
 import { test, expect } from "@playwright/test";
-import { createConfig, createGame, createRng, makePlaceholderPersonas, toPlayerView, toSpectatorView } from "../../src/lib/game";
-import { createMockAiClient } from "../../src/lib/ai/mock";
-import { runGame, type DecisionRecord } from "../../src/lib/ai/orchestrator";
-import { createSavedReviewSnapshot } from "../../src/lib/reviews";
+import { reviewFixture } from "./review-fixture";
 import { describeGameOver } from "../../src/components/review/game-over-model";
 import { describeReviewRounds } from "../../src/components/review/review-round-model";
 import { messagesFor } from "../../src/i18n/messages";
 
-async function fixture(locale: "zh" | "en", spectator = false, noDecisions = false) {
-  const rng = createRng(7);
-  const state = createGame({ config: createConfig(9, { seed: 7 }), humanSeat: null, personas: makePlaceholderPersonas(9), rng });
-  const decisions: DecisionRecord[] = [];
-  const final = await runGame({ state, client: createMockAiClient(rng), rng, locale, hooks: { onDecision: (record) => { decisions.push(record); } } });
-  const view = spectator ? toSpectatorView(final) : toPlayerView(final, 0);
-  return createSavedReviewSnapshot({ view, decisions: noDecisions ? [] : decisions, avatarSeed: 17 })!;
-}
-
 test("a stale ten-player review link cannot display the saved game", async ({ page }) => {
-  const review = await fixture("en");
+  const review = await reviewFixture("en");
   review.summary.playerCount = 10;
   await page.addInitScript(() => localStorage.setItem("avalon.locale", "en"));
   await page.route("**/api/game-sessions/*/review", route => route.fulfill({ json: { review } }));
@@ -32,7 +20,7 @@ for (const locale of ["zh", "en"] as const) {
       test("overview, paired reasoning, round navigation and full text", async ({ page }) => {
         const errors: string[] = [];
         page.on("pageerror", (error) => errors.push(error.message));
-        const snapshot = await fixture(locale);
+        const snapshot = await reviewFixture(locale);
         const msg = messagesFor(locale);
         const brief = describeGameOver(snapshot.view, snapshot.decisions, msg)!;
         const rounds = describeReviewRounds(brief, msg);
@@ -86,7 +74,7 @@ for (const locale of ["zh", "en"] as const) {
 }
 
 test("spectator review works without model decisions", async ({ page }) => {
-  const snapshot = await fixture("en", true, true);
+  const snapshot = await reviewFixture("en", true, true);
   await page.addInitScript(() => localStorage.setItem("avalon.locale", "en"));
   await page.route("**/api/game-sessions/*/review", (route) => route.fulfill({ json: { review: snapshot } }));
   await page.goto("/reviews/no-decisions");
@@ -101,6 +89,6 @@ test("review loading failure offers a working home link", async ({ page }) => {
   await page.route("**/api/game-sessions/*/review", (route) => route.fulfill({ status: 404, json: { error: "Review unavailable" } }));
   await page.goto("/reviews/missing");
   await expect(page.getByRole("main").getByRole("alert")).toHaveText("Review unavailable");
-  await page.getByRole("main").getByRole("link").click();
+  await page.getByRole("main").locator('a[href="/"]').click();
   await expect(page.getByRole("heading", { name: /圆桌大厅|Round table lobby/ })).toBeVisible();
 });

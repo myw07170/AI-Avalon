@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect, type Locator } from "@playwright/test";
 import { messagesFor } from "../../src/i18n/messages";
 import { createConfig, createGame, createRng, makePlaceholderPersonas, ROLE_ORDER } from "../../src/lib/game";
 
@@ -7,7 +7,7 @@ for (const locale of ["zh", "en"] as const) {
     test.describe(`${locale} own LLM settings at ${width}px`, () => {
       test.use({ locale: locale === "zh" ? "zh-CN" : "en-US", viewport: { width, height: 700 }, reducedMotion: "reduce" });
 
-      test("sidebar LLM dialog keeps session config independent of model calls", async ({ page }) => {
+      test("lobby LLM dialog keeps session config independent of model calls", async ({ page }) => {
         const msg = messagesFor(locale);
         const llm = msg.auth.userLlm;
         const errors: string[] = [];
@@ -20,15 +20,11 @@ for (const locale of ["zh", "en"] as const) {
         await page.goto("/");
         await page.addStyleTag({ content: "nextjs-portal { display: none !important; }" });
 
-        const openMenu = async () => {
-          if (width < 1024) await page.getByRole("button", { name: msg.ui.menu, exact: true }).click();
-        };
-        await openMenu();
-        const trigger = page.getByRole("button", { name: llm.title, exact: true });
-        const modelSwitch = page.getByRole("switch", { name: msg.setup.modelCallsAria, exact: true });
+        const setup = page.getByRole("region", { name: msg.ui.configuration, exact: true });
+        const trigger = setup.getByRole("button", { name: llm.title, exact: true });
+        const modelSwitch = setup.getByRole("switch", { name: msg.setup.modelCallsAria, exact: true });
         await expect(trigger).toContainText(llm.off);
         await expect(modelSwitch).toHaveAttribute("aria-checked", "false");
-        expect(await trigger.evaluate(element => element.previousElementSibling?.getAttribute("role"))).toBe("switch");
 
         await trigger.click();
         const dialog = page.getByRole("dialog", { name: llm.title, exact: true });
@@ -108,24 +104,15 @@ for (const locale of ["zh", "en"] as const) {
         await save.click();
         await page.keyboard.press("Escape");
 
-        if (width >= 1024) {
-          await page.getByRole("button", { name: msg.history.collapseSidebar, exact: true }).click();
-          await expect(trigger).toHaveAttribute("title", llm.title);
-          await trigger.click();
-          await expect(key).toHaveValue("sk-browser-test-only");
-          await page.keyboard.press("Escape");
-          await expect(trigger).toBeFocused();
-          await page.getByRole("button", { name: msg.history.expandSidebar, exact: true }).click();
-          await expect(trigger).toContainText(llm.enabled);
-        } else {
-          await expect(page.getByRole("dialog", { name: msg.app.title, exact: true })).toBeVisible();
-          await page.keyboard.press("Escape");
-          await expect(page.getByRole("button", { name: msg.ui.menu, exact: true })).toBeFocused();
-        }
+        await expect(trigger).toBeFocused();
+        await expect(page.getByRole("dialog")).toHaveCount(0);
+        await expect(trigger).toContainText(llm.enabled);
+        await trigger.click();
+        await expect(key).toHaveValue("sk-browser-test-only");
+        await page.keyboard.press("Escape");
 
         expect(await page.evaluate(() => JSON.stringify({ ...localStorage, ...sessionStorage }).includes("sk-browser-test-only"))).toBe(false);
         await page.reload();
-        await openMenu();
         await expect(trigger).toContainText(llm.off);
         await trigger.click();
         await expect(key).toHaveValue("");
@@ -141,7 +128,7 @@ for (const locale of ["zh", "en"] as const) {
   for (const width of [390, 768, 1280, 1440]) {
     test.describe(`${locale} lobby at ${width}px`, () => {
       test.use({ locale: locale === "zh" ? "zh-CN" : "en-US", viewport: { width, height: width === 390 ? 844 : 950 }, reducedMotion: "reduce" });
-      test("responsive lobby, menu, tutorial, identity and saved-game placement", async ({ page }) => {
+      test("responsive lobby, navigation, tutorial, identity and saved-game placement", async ({ page }) => {
         const errors: string[] = [];
         const missingArt: string[] = [];
         page.on("pageerror", (error) => errors.push(error.message));
@@ -176,6 +163,35 @@ for (const locale of ["zh", "en"] as const) {
           if (width === 390) await expect(start).toBeInViewport({ ratio: 1 });
         };
         await checkStartPosition(msg.setup.submit);
+        const persona = setup.getByRole("button", { name: msg.setup.personaField, exact: true });
+        const preference = setup.getByRole("button", {
+          name: msg.setup.rolePreferenceChooseAria(msg.setup.rolePreferenceRandom), exact: true,
+        });
+        const top = (control: Locator) => control.evaluate(el => el.getBoundingClientRect().top);
+        const [personaTop, preferenceTop, switchTop, llmTop] = await Promise.all([
+          top(persona), top(preference),
+          top(setup.getByRole("switch", { name: msg.setup.modelCallsAria })),
+          top(setup.getByRole("button", { name: msg.auth.userLlm.title, exact: true })),
+        ]);
+        if (width < 640) {
+          expect(personaTop).toBeLessThan(preferenceTop);
+          expect(switchTop).toBeLessThan(llmTop);
+        } else {
+          expect(personaTop).toBe(preferenceTop);
+          expect(switchTop).toBe(llmTop);
+        }
+        expect(preferenceTop).toBeLessThan(switchTop);
+        await persona.click();
+        const roster = page.getByRole("dialog", { name: msg.setup.personaField, exact: true });
+        await roster.getByRole("button", { name: msg.setup.personaCloseAria }).click();
+        await expect(persona).toBeFocused();
+        await preference.click();
+        const roles = page.getByRole("radiogroup", { name: msg.setup.rolePreferenceField, exact: true });
+        await roles.getByRole("radio", { name: msg.roles.PERCIVAL.label, exact: true }).click();
+        await page.keyboard.press("Escape");
+        await expect(setup.getByRole("button", {
+          name: msg.setup.rolePreferenceChooseAria(msg.roles.PERCIVAL.label), exact: true,
+        })).toBeFocused();
         await expect(seats.getByRole("radiogroup", { name: msg.setup.playerCount }).getByRole("radio")).toHaveCount(5);
         for (const count of [5, 6, 7, 8, 9]) {
           await page.getByRole("radio", { name: String(count), exact: true }).click();
@@ -185,9 +201,12 @@ for (const locale of ["zh", "en"] as const) {
             const choices = page.getByRole("radiogroup", { name: msg.setup.freeEvilAria }).getByRole("radio");
             const boxes = await choices.evaluateAll((elements) => elements.map((element) => {
               const box = element.getBoundingClientRect();
-              return { height: box.height, clipped: element.scrollWidth > element.clientWidth };
+              return { top: box.top, width: box.width, height: box.height, clipped: element.scrollWidth > element.clientWidth };
             }));
+            expect(boxes).toHaveLength(3);
             for (const box of boxes) {
+              expect(box.top).toBe(boxes[0]!.top);
+              expect(Math.abs(box.width - boxes[0]!.width)).toBeLessThan(1);
               expect(box.height).toBeGreaterThanOrEqual(44);
               expect(box.clipped).toBe(false);
             }
@@ -250,30 +269,14 @@ for (const locale of ["zh", "en"] as const) {
         await page.evaluate(() => window.scrollTo(0, 0));
         await page.screenshot({ path: `test-results/ui/lobby-${locale}-${width}.png`, fullPage: true });
 
-        if (width < 1024) {
-          const trigger = page.getByRole("button", { name: msg.ui.menu, exact: true });
-          await trigger.click();
-          await expect(page.getByRole("dialog")).toBeVisible();
-          await expect(page.getByRole("dialog").getByRole("heading", { name: msg.history.title })).toBeVisible();
-          await page.screenshot({ path: `test-results/ui/menu-${locale}-${width}.png` });
-          await page.keyboard.press("Escape");
-          await expect(page.getByRole("dialog")).toHaveCount(0);
-          await expect(trigger).toBeFocused();
-          await trigger.click();
-          await page.getByRole("button", { name: msg.ui.closeMenu, exact: true }).click();
-          await expect(trigger).toBeFocused();
-          await trigger.click();
-          await page.mouse.click(width - 8, 400);
-          await expect(page.getByRole("dialog")).toHaveCount(0);
-          await expect(trigger).toBeFocused();
-        } else {
-          await expect(page.getByRole("button", { name: msg.ui.menu, exact: true })).toBeHidden();
-          await page.getByRole("button", { name: msg.history.collapseSidebar, exact: true }).click();
-          await expect(page.getByRole("button", { name: msg.history.expandSidebar, exact: true })).toBeVisible();
-          await checkPanels();
-          await page.getByRole("button", { name: msg.history.expandSidebar, exact: true }).click();
-          await checkPanels();
-        }
+        const navigation = page.getByRole("navigation", { name: msg.ui.navigation });
+        const history = navigation.getByRole("link", { name: msg.history.title });
+        await expect(page.locator("aside")).toHaveCount(0);
+        await expect(history).toHaveAttribute("href", "/reviews");
+        await expect(history).not.toHaveAttribute("target", "_blank");
+        await expect(navigation.getByRole("button", { name: msg.auth.localMode })).toBeDisabled();
+        expect(await navigation.locator("a,button").evaluateAll(elements => elements.map(el => el.getAttribute("aria-label"))))
+          .toEqual([msg.history.title, msg.tutorial.triggerAria, messagesFor(locale === "zh" ? "en" : "zh").app.switchTo, msg.auth.localMode]);
 
         await page.getByRole("button", { name: msg.tutorial.triggerAria, exact: true }).click();
         await expect(page.getByRole("dialog")).toBeVisible();
@@ -305,6 +308,15 @@ for (const locale of ["zh", "en"] as const) {
         await expect(page.getByRole("heading", { name: msg.feed.title, exact: true })).toBeVisible();
         expect(await overflow()).toBe(false);
         await page.evaluate(() => window.scrollTo(0, 0));
+        await expect(history).toHaveAttribute("target", "_blank");
+        if (width === 390 && locale === "zh") {
+          const popup = page.waitForEvent("popup");
+          await history.click();
+          const past = await popup;
+          await expect(past.getByText(msg.history.localModeEmpty)).toBeVisible();
+          await past.close();
+          await expect(page.getByRole("heading", { name: msg.feed.title, exact: true })).toBeVisible();
+        }
         await page.screenshot({ path: `test-results/ui/game-${locale}-${width}.png`, fullPage: true });
         await page.getByRole("button", { name: msg.recovery.saveExit, exact: true }).click();
         const recovery = page.getByRole("region", { name: msg.recovery.title, exact: true });
@@ -329,6 +341,54 @@ for (const locale of ["zh", "en"] as const) {
   }
 }
 
+for (const [locale, width, height] of [["zh", 390, 844], ["en", 1280, 800]] as const) {
+  test(`the in-game role card shows the original deal and knowledge (${locale}, ${width}px)`, async ({ page }) => {
+    const msg = messagesFor(locale);
+    await page.setViewportSize({ width, height });
+    await page.addInitScript((language) => {
+      localStorage.setItem("avalon.locale", language);
+      localStorage.setItem("avalon.aiVoice", "off");
+    }, locale);
+    await page.goto("/");
+    await page.addStyleTag({ content: "nextjs-portal { display: none !important; }" });
+    const trigger = page.getByRole("button", { name: msg.role.cardTitle, exact: true });
+    const dialog = page.getByRole("dialog", { name: msg.role.cardTitle, exact: true });
+    await page.getByRole("button", { name: msg.setup.rolePreferenceChooseAria(msg.setup.rolePreferenceRandom) }).click();
+    await page.getByRole("radio", { name: msg.roles.PERCIVAL.label, exact: true }).click();
+    await page.keyboard.press("Escape");
+    await expect(trigger).toHaveCount(0);
+    await page.getByRole("button", { name: msg.setup.submit, exact: true }).click();
+    await page.getByRole("button", { name: msg.role.flipToFront, exact: true }).click();
+    await expect(trigger).toHaveCount(0);
+    const knowledge = page.locator("section").filter({ has: page.getByRole("heading", { name: msg.role.knowledgeTitle }) });
+    const original = await knowledge.innerText();
+    await page.getByRole("button", { name: msg.role.start, exact: true }).click();
+    await expect(trigger).toBeVisible();
+    await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+    await expect(trigger).toBeInViewport({ ratio: 1 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await page.locator("header.ui-header").screenshot({ path: `test-results/ui/role-header-${locale}-${width}.png` });
+    await trigger.click();
+    await expect(dialog.locator("[data-role-art]")).toHaveAttribute("data-role-art", "PERCIVAL");
+    await expect(dialog.getByText(msg.roles.PERCIVAL.ability, { exact: true })).toBeVisible();
+    await expect(dialog.locator(knowledge)).toHaveText(original, { useInnerText: true });
+    const close = dialog.getByRole("button", { name: msg.role.closeCard });
+    await page.screenshot({ path: `test-results/ui/role-card-${locale}-${width}.png` });
+    const lastLine = dialog.locator(knowledge).locator("p").last();
+    await lastLine.scrollIntoViewIfNeeded();
+    await expect(lastLine).toBeInViewport({ ratio: 1 });
+    await expect(close).toBeInViewport({ ratio: 1 });
+    await page.screenshot({ path: `test-results/ui/role-knowledge-${locale}-${width}.png` });
+    await close.click();
+    await expect(trigger).toBeFocused();
+    await trigger.click();
+    await expect(dialog.getByText(msg.roles.PERCIVAL.label, { exact: true })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
+    await expect(page.locator("[data-role-art]")).toHaveCount(0);
+  });
+}
+
 test("live player table and spectator controls remain usable", async ({ page }) => {
   page.on("dialog", (dialog) => dialog.accept());
   await page.addInitScript(() => localStorage.setItem("avalon.locale", "en"));
@@ -336,6 +396,7 @@ test("live player table and spectator controls remain usable", async ({ page }) 
   await page.goto("/");
   await page.getByRole("button", { name: msg.setup.submit, exact: true }).click();
   await page.getByRole("button", { name: msg.role.flipToFront, exact: true }).click();
+  const dealtRole = await page.locator("[data-role-art]").getAttribute("data-role-art");
   await page.getByRole("button", { name: msg.role.start, exact: true }).click();
   await expect(page.getByRole("heading", { name: msg.feed.title, exact: true })).toBeVisible();
   const portraits = () => page.locator("[data-portrait-index]:visible").evaluateAll((elements) => elements.map((element) => element.getAttribute("data-portrait-index")));
@@ -346,6 +407,11 @@ test("live player table and spectator controls remain usable", async ({ page }) 
   await page.getByRole("button", { name: msg.recovery.resume, exact: true }).click();
   await expect(page.getByRole("heading", { name: msg.feed.title, exact: true })).toBeVisible();
   expect(await portraits()).toEqual(beforeSaving);
+  const roleCard = page.getByRole("button", { name: msg.role.cardTitle, exact: true });
+  await roleCard.click();
+  await expect(page.getByRole("dialog").locator("[data-role-art]")).toHaveAttribute("data-role-art", dealtRole!);
+  await page.mouse.click(4, 4);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
   await page.getByRole("button", { name: msg.recovery.saveExit, exact: true }).click();
   await page.getByRole("button", { name: msg.recovery.abandon, exact: true }).click();
   await expect(page.getByRole("heading", { name: msg.recovery.title, exact: true })).toHaveCount(0);
@@ -354,6 +420,7 @@ test("live player table and spectator controls remain usable", async ({ page }) 
   await expect(page.getByRole("heading", { name: msg.spectator.introTitle, exact: true })).toBeVisible();
   await page.getByRole("button", { name: msg.spectator.start, exact: true }).click();
   await page.getByRole("button", { name: msg.spectator.pause, exact: true }).click();
+  await expect(roleCard).toHaveCount(0);
   await expect(page.getByRole("button", { name: msg.spectator.resume, exact: true })).toHaveAttribute("aria-pressed", "true");
   await expect(page.locator("[data-role-art]")).toHaveCount(0);
   await page.getByRole("button", { name: msg.spectator.flipAria(0), exact: true }).click();
@@ -402,6 +469,10 @@ test("mobile team proposal and vote use the current turn above the feed", async 
   await candidates.first().click();
   await expect(turn.locator("button[aria-pressed='true']")).toHaveCount(2);
   await turn.getByRole("textbox").fill("I propose these two seats for the first mission.");
+  await page.getByRole("button", { name: msg.role.cardTitle, exact: true }).click();
+  await page.getByRole("button", { name: msg.role.closeCard, exact: true }).click();
+  await expect(turn.getByRole("textbox")).toHaveValue("I propose these two seats for the first mission.");
+  await expect(turn.locator("button[aria-pressed='true']")).toHaveCount(2);
   const feed = page.getByRole("region", { name: msg.feed.title, exact: true });
   expect((await turn.boundingBox())!.y).toBeLessThan((await feed.boundingBox())!.y);
   await page.evaluate(() => window.scrollTo(0, 0));

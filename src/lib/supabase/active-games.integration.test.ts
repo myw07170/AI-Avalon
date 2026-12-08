@@ -253,7 +253,23 @@ describe("Watcha paid game starts", () => {
   });
 });
 
-describe("authenticated speech synthesis", () => {
+describe("speech synthesis", () => {
+  it("requires a public portrait seed for local speech", async () => {
+    vi.stubEnv("NEXT_PUBLIC_REQUIRE_AUTH", "false");
+    mocked.synthesize.mockReset().mockResolvedValue(new Uint8Array([1, 2]));
+    try {
+      const speech = { text: "Hello", playerId: 2 };
+      for (const avatarSeed of [undefined, -1, 1.5, 0x100000000]) {
+        expect((await voiceRoute(request("POST", { ...speech, avatarSeed }))).status).toBe(400);
+      }
+      const local = { ...speech, avatarSeed: 0xffffffff };
+      expect((await voiceRoute(request("POST", local))).status).toBe(200);
+      expect(mocked.synthesize).toHaveBeenCalledExactlyOnceWith(expect.anything(), local, expect.any(AbortSignal));
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it("reads only the latest saved public AI speech and leaves game credits alone", async () => {
     vi.stubEnv("NEXT_PUBLIC_REQUIRE_AUTH", "true");
     mocked.synthesize.mockReset().mockResolvedValue(new Uint8Array([1, 2]));
@@ -275,10 +291,11 @@ describe("authenticated speech synthesis", () => {
       };
       expect((await PUT(request("PUT", { handle, snapshot }))).status).toBe(200);
       expect((await voiceRoute(request("POST", { handle, seq: 0, text: privateReasoning }))).status).toBe(400);
+      expect((await voiceRoute(request("POST", { handle, seq: 0, avatarSeed: 123 }))).status).toBe(400);
       const response = await voiceRoute(request("POST", { handle, seq: 0 }));
       expect(response.status).toBe(200);
       expect(response.headers.get("content-type")).toBe("audio/mpeg");
-      expect(mocked.synthesize.mock.calls[0]?.slice(1, 3)).toEqual([publicText, 1]);
+      expect(mocked.synthesize.mock.calls[0]?.[1]).toEqual({ text: publicText, playerId: 1, avatarSeed: snapshot.avatarSeed });
       expect((await db.query("select games_remaining from public.user_credits where user_id=$1", [user])).rows).toEqual([{ games_remaining: 2 }]);
 
       const nextHandle = { ...handle, revision: 2 };
@@ -319,7 +336,9 @@ describe("authenticated speech synthesis", () => {
       expect((await PUT(request("PUT", { handle, snapshot }))).status).toBe(200);
       expect((await voiceRoute(request("POST", { handle, seq: 1 }))).status).toBe(409);
       expect((await voiceRoute(request("POST", { handle, seq: 0 }))).status).toBe(200);
-      expect(mocked.synthesize.mock.calls[0]?.slice(1, 3)).toEqual([presentedState!.speeches[0]!.content, presentedState!.speeches[0]!.playerId]);
+      expect(mocked.synthesize.mock.calls[0]?.[1]).toEqual({
+        text: presentedState!.speeches[0]!.content, playerId: presentedState!.speeches[0]!.playerId, avatarSeed: snapshot.avatarSeed,
+      });
 
       const nextHandle = { ...handle, revision: 2 };
       expect((await PUT(request("PUT", { handle: nextHandle, snapshot: { ...snapshot, presentedState: undefined } }))).status).toBe(200);

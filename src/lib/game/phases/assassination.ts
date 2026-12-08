@@ -3,11 +3,16 @@
  */
 import {
   EngineError,
+  createPending,
   type AssassinationRecord,
   type GameAction,
   type GameState,
 } from "../types";
 import { endGame, unexpectedAction, withLog } from "./transitions";
+
+export function enterAssassination(state: GameState): GameState {
+  return { ...state, phase: "ASSASSINATION", proposedTeam: null, pending: createPending() };
+}
 
 export function reduceAssassination(state: GameState, action: GameAction): GameState {
   if (action.type !== "ASSASSINATE") throw unexpectedAction(state, action);

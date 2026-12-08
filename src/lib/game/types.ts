@@ -478,6 +478,9 @@ export type GameAction =
 
 export type ActionType = GameAction["type"];
 
+/** The early strike interrupts a batch and is never one of its scheduled turns. */
+export type EngineAction = GameAction | { type: "START_ASSASSINATION"; playerId: PlayerId };
+
 /** 界面按错误码生成本地化提示，错误原文用于诊断。 */
 export type EngineErrorCode =
   | "ILLEGAL_PHASE"

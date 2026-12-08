@@ -80,7 +80,7 @@ export const zh = {
     players: (count: number) => `${count} 人局`, spectator: "观战", player: (seat: number) => `${seat} 号玩家`, saved: "保存于",
   },
   ui: {
-    navigation: "导航", menu: "打开菜单", closeMenu: "关闭菜单", menuDescription: "历史对局、AI 设置与账号",
+    navigation: "导航",
     lobby: "圆桌大厅", lobbyNote: "选好座位，开启一场推理与博弈。", seats: "选择座位", configuration: "对局配置",
     overview: "总览", rounds: "复盘导航", previous: "上一轮", next: "下一轮",
     conversation: "公开发言", reasoning: "AI 心证", noReasoning: "没有对应的 AI 心证记录。",
@@ -232,13 +232,11 @@ export const zh = {
 
   history: {
     title: "历史复盘",
-    collapseSidebar: "收起侧栏",
-    expandSidebar: "展开侧栏",
-    expandHistory: "展开历史复盘",
     loading: "正在读取历史…",
+    retry: "重试",
     loadingReview: "正在读取复盘…",
-    empty: "remote 对局结束后会自动保存到这里。",
-    localModeEmpty: "启用账号登录后，remote 对局复盘会显示在这里。",
+    empty: "暂无历史复盘。远程对局结束后会自动保存到这里。",
+    localModeEmpty: "本地模式不保存复盘。启用账号登录后，可在这里查看远程对局。",
     unavailable: "历史复盘暂时不可用",
     saveFailed: "对局已结束，但复盘保存失败",
     delete: "删除复盘",
@@ -250,6 +248,7 @@ export const zh = {
     deleting: "删除中…",
     deleteFailed: "删除复盘失败，请稍后再试",
     deleteAria: (title: string) => `删除复盘：${title}`,
+    backHistory: "返回历史复盘",
     backHome: "回到首页",
     itemTitle: (endedAt: string, winner: string) => `${endedAt} · ${winner}获胜`,
     score: (good: number, evil: number) => `好人 ${good} / 坏人 ${evil}`,
@@ -315,9 +314,9 @@ export const zh = {
         evilBody: "坏人可以投失败破坏任务，也可以故意投成功隐藏自己。任务成功不等于队伍里没有坏人。",
         threshold:
           "通常 1 张失败票就会让任务失败；7 人及以上的第 4 轮需要 2 张。即使只有 1 张而任务成功，那张失败票仍证明车上有坏人。",
-        assassinationTitle: "三次成功之后：刺杀",
+        assassinationTitle: "刺杀梅林",
         assassinationBody:
-          "第三次成功后不再发言，直接由刺客指定一人。命中梅林，坏人翻盘；刺错，好人才真正获胜。",
+          "第三次任务成功后，由刺客指定一人。若你是刺客，也可以在对局中点击「刺杀」提前指认。刺中梅林则坏人获胜，刺错则好人获胜。",
       },
 
       roles: {
@@ -493,6 +492,8 @@ export const zh = {
     tapToReveal: "点击查看身份",
     flipToFront: "翻开查看身份",
     flipToBack: "盖回身份牌",
+    cardTitle: "身份牌",
+    closeCard: "关闭身份牌",
     knowledgeTitle: "你知道的",
   },
 
@@ -629,6 +630,13 @@ export const zh = {
 
   /** assassination-model.ts */
   strike: {
+    start: "刺杀",
+    humanAbility: "你认得除奥伯伦外的坏人。你可以在对局中点击「刺杀」提前指认梅林，也可以等到三次任务成功。刺中则坏人获胜，刺错则好人获胜。",
+    prompt: "确定直接结束对局进行刺杀？若刺中梅林则获胜，否则为失败",
+    cancel: "取消",
+    confirmStart: "确认刺杀",
+    earlyHint: (score: string) => `任务比分为${score}。选出你认为是梅林的人。刺中则坏人获胜，刺错则好人获胜。你也可以选择自己或队友。`,
+    earlyResult: (hit: boolean, score: string) => `任务比分为${score}。${hit ? "刺客提前刺中了梅林" : "刺客提前刺杀，未能刺中梅林"}。`,
     riskSelf: `你不可能是${R.MERLIN.label}。刺中自己，好人直接获胜。`,
     riskAlly: "他是你的队友。刺中队友，好人直接获胜。",
     allKnown: (total: number) =>

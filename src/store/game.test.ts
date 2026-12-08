@@ -22,6 +22,10 @@ import {
   advanceSpeechAtom,
   activeSpeechAtom,
   aiModeAtom,
+  canStartAssassinationAtom,
+  closeAssassinationPromptAtom,
+  confirmEarlyAssassinationAtom,
+  openAssassinationPromptAtom,
   createGameAtom,
   DEFAULT_AI_MODE,
   errorAtom,
@@ -83,6 +87,45 @@ const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
  * 正常一局的宏任务数约等于人类回合数，离这个数很远。
  */
 const MAX_TICKS = 5000;
+
+it.each([true, false])("interrupts an AI turn and resolves the early strike (hit=%s)", async hit => {
+  const store = createStore();
+  const config = createConfig(5, { seed: 42 });
+  const deal = { config, preferredHumanRole: "ASSASSIN" as const, personas: makePlaceholderPersonas(4) };
+  const leader = createGame({ ...deal, humanSeat: 0, rng: createRng(42) }).currentLeaderId;
+  const assassin = (leader + 1) % 5;
+  store.set(aiModeAtom, "remote");
+  store.set(paceMsAtom, 0);
+  store.set(createGameAtom, { ...deal, humanSeat: assassin, avatarSeed: AVATAR_SEED });
+  const response = Promise.withResolvers<Response>();
+  const request = vi.fn(() => response.promise);
+  vi.stubGlobal("fetch", request);
+  const oldRun = store.set(runGameAtom);
+  await vi.waitFor(() => expect(request).toHaveBeenCalledOnce());
+  expect(store.get(canStartAssassinationAtom)).toBe(true);
+  const original = store.get(viewAtom);
+  store.set(openAssassinationPromptAtom);
+  store.set(closeAssassinationPromptAtom);
+  expect(store.get(viewAtom)).toEqual(original);
+  store.set(openAssassinationPromptAtom);
+  // Exercise both orderings: an AI error arrives during confirmation or after the interrupt.
+  const fail = () => response.resolve(Response.json({ code: "PROVIDER_TIMEOUT" }, { status: 502 }));
+  if (hit) { fail(); await tick(); }
+  expect(store.get(runStatusAtom)).toBe("running");
+  const newRun = store.set(confirmEarlyAssassinationAtom);
+  await store.set(confirmEarlyAssassinationAtom);
+  if (!hit) fail();
+  await oldRun;
+  await vi.waitFor(() => expect(store.get(humanTurnAtom)?.view.phase).toBe("ASSASSINATION"));
+  expect(store.get(canStartAssassinationAtom)).toBe(false);
+  expect(store.get(errorAtom)).toBeNull();
+  const state = store.get(gameStateAtom)!;
+  const merlin = state.players.find(p => p.role === "MERLIN")!;
+  store.set(submitActionAtom, { type: "ASSASSINATE", playerId: assassin, targetId: hit ? merlin.id : assassin });
+  await newRun;
+  expect(store.get(gameStateAtom)).toMatchObject({ phase: "GAME_OVER", winner: hit ? "EVIL" : "GOOD", goodScore: 0, evilScore: 0 });
+  expect(describeGameOver(store.get(viewAtom), [], zh)?.reasonLabel).toBe(zh.strike.earlyResult(hit, zh.history.score(0, 0)));
+});
 
 describe("interrupted remote games", () => {
   it.each([null, SEAT])("keeps the deal and retries the current AI turn for human seat %s", async humanSeat => {

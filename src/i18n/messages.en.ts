@@ -59,7 +59,7 @@ export const en: Messages = {
     players: (count: number) => `${count}-player game`, spectator: "Spectator", player: (seat: number) => `Player ${seat}`, saved: "Saved",
   },
   ui: {
-    navigation: "Navigation", menu: "Open menu", closeMenu: "Close menu", menuDescription: "Game history, AI settings and account",
+    navigation: "Navigation",
     lobby: "Round table lobby", lobbyNote: "Choose your seat. Let the deductions begin.", seats: "Choose a seat", configuration: "Game setup",
     overview: "Overview", rounds: "Review navigation", previous: "Previous round", next: "Next round",
     conversation: "Public speech", reasoning: "AI reasoning", noReasoning: "No matching AI reasoning was recorded.",
@@ -201,10 +201,8 @@ export const en: Messages = {
 
   history: {
     title: "Past games",
-    collapseSidebar: "Collapse sidebar",
-    expandSidebar: "Expand sidebar",
-    expandHistory: "Expand past games",
     loading: "Loading history...",
+    retry: "Retry",
     loadingReview: "Loading replay...",
     empty: "Finished remote games will be saved here automatically.",
     localModeEmpty: "Enable account sign-in to show remote game replays here.",
@@ -219,6 +217,7 @@ export const en: Messages = {
     deleting: "Deleting...",
     deleteFailed: "Could not delete this replay. Try again later.",
     deleteAria: (title) => `Delete replay: ${title}`,
+    backHistory: "Back to past games",
     backHome: "Back to home",
     itemTitle: (endedAt, winner) => `${endedAt} · ${winner} won`,
     score: (good, evil) => `Good ${good} / Evil ${evil}`,
@@ -293,9 +292,9 @@ export const en: Messages = {
           "Evil may fail the mission or play success to stay hidden. A successful mission does not prove the team was all Good.",
         threshold:
           "Usually 1 fail card defeats a mission. With 7 or more players, Mission 4 needs 2. A single fail there still proves at least one Evil player was on the team, even if the mission succeeds.",
-        assassinationTitle: "After three successes: assassination",
+        assassinationTitle: "Assassinating Merlin",
         assassinationBody:
-          "After the third success, nobody speaks again: the Assassin immediately names one player. A hit steals the game; a miss finally gives Good the win.",
+          "After the third successful mission, the Assassin names one player. If you are the Assassin, you can also choose Assassinate during play to strike early. Hit Merlin and Evil wins. Miss and Good wins.",
       },
 
       roles: {
@@ -456,6 +455,8 @@ export const en: Messages = {
     tapToReveal: "Tap to see your role",
     flipToFront: "Reveal your role",
     flipToBack: "Turn the card back over",
+    cardTitle: "Role Card",
+    closeCard: "Close role card",
     knowledgeTitle: "What you know",
   },
 
@@ -571,6 +572,13 @@ export const en: Messages = {
   },
 
   strike: {
+    start: "Assassinate",
+    humanAbility: "You know every Evil player except Oberon. Choose Assassinate during play to strike early, or wait for three successful missions. Hit Merlin and Evil wins. Miss and Good wins.",
+    prompt: "End mission play and move straight to the assassination? If you hit Merlin, you win. If you miss, you lose.",
+    cancel: "Cancel",
+    confirmStart: "Confirm assassination",
+    earlyHint: (score) => `The mission score is ${score}. Choose the player you think is Merlin. Hit Merlin and Evil wins. Miss and Good wins. You can also choose yourself or an ally.`,
+    earlyResult: (hit, score) => `The mission score is ${score}. The Assassin struck early and ${hit ? "found" : "missed"} Merlin.`,
     riskSelf: `You cannot be ${R.MERLIN.label}. Strike yourself and Good wins outright.`,
     riskAlly: "They are your ally. Strike an ally and Good wins outright.",
     allKnown: (total) =>

@@ -2,14 +2,18 @@
 
 import { use, useEffect, useState } from "react";
 import Link from "next/link";
-import { LocaleGate } from "@/i18n/LocaleGate";
 import { useMessages } from "@/i18n/useMessages";
 import { isSavedReviewSnapshot, type SavedReviewSnapshot } from "@/lib/reviews";
-import { AppHeader } from "@/components/AppHeader";
 import { GameOverReview } from "@/components/review/GameOverPanel";
+import { useOptionalAuthSession } from "@/components/account/AuthGate";
 
 export default function ReviewPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
+  const session = useOptionalAuthSession();
+  return <SavedReview key={session?.user.id} id={id} />;
+}
+
+function SavedReview({ id }: { id: string }) {
   const msg = useMessages();
   const [review, setReview] = useState<SavedReviewSnapshot | null>(null);
   const [loading, setLoading] = useState(true);
@@ -60,8 +64,6 @@ export default function ReviewPage({ params }: { params: Promise<{ id: string }>
 
   return (
     <>
-      <LocaleGate />
-      <AppHeader />
       {loading ? (
         <main className="mx-auto flex w-full max-w-md flex-1 items-center justify-center px-5 py-12">
           <p className="text-sm text-muted">{msg.history.loadingReview}</p>
@@ -71,7 +73,7 @@ export default function ReviewPage({ params }: { params: Promise<{ id: string }>
           <p role="alert" className="text-sm leading-relaxed text-mordred">
             {error ?? msg.history.unavailable}
           </p>
-          <HomeLink />
+          <ReviewNavigation />
         </main>
       ) : (
         <GameOverReview
@@ -79,21 +81,19 @@ export default function ReviewPage({ params }: { params: Promise<{ id: string }>
           view={review.view}
           decisions={review.decisions}
           avatarSeed={review.avatarSeed}
-          footer={<HomeLink />}
+          footer={<ReviewNavigation />}
         />
       )}
     </>
   );
 }
 
-function HomeLink() {
+function ReviewNavigation() {
   const msg = useMessages();
   return (
-    <Link
-      href="/"
-      className="rounded-lg border border-ink-line bg-ink-raised min-h-11 px-6 py-2.5 text-sm text-muted transition-colors hover:border-muted hover:text-vellum"
-    >
-      {msg.history.backHome}
-    </Link>
+    <div className="flex flex-wrap justify-center gap-3">
+      <Link href="/reviews" className="ui-button">{msg.history.backHistory}</Link>
+      <Link href="/" className="ui-button">{msg.history.backHome}</Link>
+    </div>
   );
 }

@@ -13,9 +13,9 @@ import {
   draftFromUserLlmConfig,
   parseUserLlmConfigDraft,
   type UserLlmConfigDraft,
-} from "./account-sidebar-model";
+} from "./user-llm-model";
 
-export function UserLlmSettingsDialog({ collapsed = false }: { collapsed?: boolean }) {
+export function UserLlmSettingsDialog() {
   const msg = useMessages();
   const [notice, setNotice] = useState<string | null>(null);
   const [userLlmConfig, setUserLlmConfig] = useAtom(userLlmConfigAtom);
@@ -63,24 +63,19 @@ export function UserLlmSettingsDialog({ collapsed = false }: { collapsed?: boole
         <button
           type="button"
           aria-label={msg.auth.userLlm.title}
-          title={collapsed ? msg.auth.userLlm.title : undefined}
           className={cn(
             "border border-ink-line bg-ink text-left transition-colors hover:border-brass hover:text-vellum",
-            collapsed
-              ? "flex size-10 shrink-0 items-center justify-center rounded-lg text-muted"
-              : "flex min-h-14 w-full items-center gap-3 rounded-lg px-3 py-2",
+            "flex min-h-14 w-full min-w-0 items-center gap-3 rounded-lg px-3 py-2",
             userLlmConfig && "border-brass-line",
           )}
         >
           <MetalIcon kind="key" />
-          {!collapsed && (
-            <span className="min-w-0 flex-1">
-              <span className="block truncate text-xs text-vellum">{msg.auth.userLlm.title}</span>
-              <span className="block truncate text-[11px] text-muted">
-                {userLlmConfig ? msg.auth.userLlm.enabled : msg.auth.userLlm.off}
-              </span>
+          <span className="min-w-0 flex-1">
+            <span className="block truncate text-xs text-vellum">{msg.auth.userLlm.title}</span>
+            <span className="block truncate text-[11px] text-muted">
+              {userLlmConfig ? msg.auth.userLlm.enabled : msg.auth.userLlm.off}
             </span>
-          )}
+          </span>
         </button>
       </Dialog.Trigger>
 
