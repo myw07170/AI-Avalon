@@ -189,6 +189,11 @@ body {
     min-width: 0;
     padding-inline: 0;
   }
+  .ui-header:has(.ui-game-actions) .assassination-trigger {
+    width: auto;
+    flex-shrink: 0;
+    padding-inline: 0.4rem;
+  }
 }
 
 :is(.ui-button, .ui-button-primary, .ui-press) {

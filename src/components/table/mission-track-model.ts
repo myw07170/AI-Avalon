@@ -45,6 +45,7 @@ function detailOf(succeeded: boolean, failCount: number, msg: Messages): string 
 
 export function describeTrack(view: AnyView, msg: Messages): TrackState {
   const settled = new Map(view.missionHistory.map((m) => [m.missionIndex, m]));
+  const missionsOpen = view.phase !== "ASSASSINATION" && view.phase !== "GAME_OVER";
 
   const nodes: MissionNode[] = view.missionConfigs.map((config, index) => {
     const record = settled.get(index);
@@ -63,7 +64,7 @@ export function describeTrack(view: AnyView, msg: Messages): TrackState {
       };
     }
 
-    const isCurrent = index === view.missionIndex && view.phase !== "GAME_OVER";
+    const isCurrent = missionsOpen && index === view.missionIndex;
     return {
       index,
       label: msg.common.round(index + 1),
@@ -82,21 +83,7 @@ export function describeTrack(view: AnyView, msg: Messages): TrackState {
     missionsToWin: MISSIONS_TO_WIN,
     rejectCount: view.rejectCount,
     maxRejects: view.maxRejects,
-    rejectWarning: rejectWarningOf(view, msg),
-    attemptLabel: view.rejectCount > 0 ? msg.track.attempt(view.rejectCount + 1) : null,
+    rejectWarning: missionsOpen && view.rejectCount === view.maxRejects - 1 ? msg.track.rejectWarning : null,
+    attemptLabel: missionsOpen && view.rejectCount > 0 ? msg.track.attempt(view.rejectCount + 1) : null,
   };
-}
-
-/**
- * 只在最后一次机会时说话。每一轮都喊狼来了，到真该紧张的时候就没人看了。
- *
- * 【这句话在变体下会不准】config.forcePassOnLastAttempt 为 true 时最后一次提议
- * 不投票直接通过，坏人不会因否决获胜。但那个开关不在 PlayerView 里，UI 看不到它，
- * 而 SetupScreen 也从不开启它（createConfig 的缺省是 false）。真要支持这个变体，
- * 得先把它投影进 PlayerView，而不是在这里猜。
- */
-function rejectWarningOf(view: AnyView, msg: Messages): string | null {
-  if (view.phase === "GAME_OVER") return null;
-  if (view.rejectCount !== view.maxRejects - 1) return null;
-  return msg.track.rejectWarning;
 }

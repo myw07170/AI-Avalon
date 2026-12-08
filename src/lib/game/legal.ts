@@ -12,10 +12,12 @@
  * 3. 阶段与动作类型的对应关系只写在 PHASE_ACTIONS 一张表里。
  *    散成各分支的 if，迟早出现"getLegalActions 给了但 reduce 不收"的分叉。
  */
+import { MISSIONS_TO_WIN } from "./config";
 import {
   EngineError,
   ROLE_TEAM,
   type ActionType,
+  type EngineAction,
   type GameAction,
   type GameState,
   type MissionConfig,
@@ -51,6 +53,14 @@ function findSeat(state: GameState, playerId: PlayerId): Player | undefined {
 
 function isEvil(player: Player): boolean {
   return ROLE_TEAM[player.role] === "EVIL";
+}
+
+/** A human-only interrupt, separate from the actions offered to the current actor. */
+export function canStartAssassination(state: GameState, seat: PlayerId): boolean {
+  const actor = findSeat(state, seat);
+  return actor?.isHuman === true && actor.role === "ASSASSIN" &&
+    state.phase !== "SETUP" && state.phase !== "ASSASSINATION" && state.phase !== "GAME_OVER" &&
+    state.evilScore < MISSIONS_TO_WIN;
 }
 
 /** 本轮任务的规模与失败门槛。missionIndex 越界只可能是引擎自己算错了 */
@@ -289,7 +299,13 @@ export function getLegalActions(
  * "已经投过票的人又投一次"必须报 DUPLICATE_SUBMISSION 而不是 NOT_YOUR_TURN——
  * 他确实不在 awaiting 里，但那个诊断会把排查方向带偏。
  */
-export function assertLegal(state: GameState, action: GameAction): void {
+export function assertLegal(state: GameState, action: EngineAction): void {
+  if (action.type === "START_ASSASSINATION") {
+    if (!canStartAssassination(state, action.playerId)) {
+      throw new EngineError("当前无法提前刺杀", "ILLEGAL_PHASE", { phase: state.phase, playerId: action.playerId });
+    }
+    return;
+  }
   if (!PHASE_ACTIONS[state.phase].has(action.type)) {
     throw new EngineError(
       `${state.phase} 阶段不接受 ${action.type}`,

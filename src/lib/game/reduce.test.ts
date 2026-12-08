@@ -90,6 +90,21 @@ function newGame(roles: Role[], options: GameOptions = {}): GameState {
 /** reduce 目前用不到随机源，但签名要求给一个 */
 const rng = createRng(7);
 
+it("only the seated assassin can interrupt an unresolved game", () => {
+  const base = newGame(FIVE);
+  const state: GameState = { ...base, phase: "TEAM_BUILDING" };
+  const action = { type: "START_ASSASSINATION", playerId: 4 } as const;
+  expect(() => reduce(state, action, rng)).toThrow(EngineError);
+  const seated = { ...state, players: state.players.map(p => ({ ...p, isHuman: p.id === 4 })) };
+  expect(() => reduce(seated, { ...action, playerId: 0 }, rng)).toThrow(EngineError);
+  expect(getLegalActions(seated, 4)).toEqual([]);
+  expect(reduce(seated, action, rng).phase).toBe("ASSASSINATION");
+  for (const phase of ["SETUP", "ASSASSINATION", "GAME_OVER"] as const) {
+    expect(() => reduce({ ...seated, phase }, action, rng)).toThrow(EngineError);
+  }
+  expect(() => reduce({ ...seated, phase: "MISSION_RESULT", evilScore: 3 }, action, rng)).toThrow(EngineError);
+});
+
 const step = (state: GameState, action: GameAction): GameState =>
   reduce(state, action, rng);
 

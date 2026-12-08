@@ -8,6 +8,7 @@ import { atom } from "jotai";
 import type { Getter, Setter } from "jotai/vanilla";
 import {
   EngineError,
+  canStartAssassination,
   createGame,
   createRng,
   makePlaceholderPersonas,
@@ -102,7 +103,7 @@ function snapshotOf(get: Getter): ActiveGameSnapshot {
     presentedState: get(presentedStateAtom) ?? undefined,
     rngState: (get(rngAtom) as StatefulRng).getState(), humanSeat: get(mySeatAtom), avatarSeed: get(seatAvatarSeedAtom),
     locale: get(gameLocaleAtom), aiMode: get(gameAiModeAtom), model,
-    paused: get(pausedAtom), revealedSeats: [...get(revealedSeatsAtom)], paceMs: get(paceMsAtom),
+    paused: get(pauseStateAtom), revealedSeats: [...get(revealedSeatsAtom)], paceMs: get(paceMsAtom),
   };
 }
 
@@ -122,6 +123,7 @@ export const initializeRecoveryAtom = atom(null, async (get, set, owner: string 
   persistence.onLost = (code) => {
     if (get(persistenceAtom) !== persistence) return;
     get(abortAtom)?.abort();
+    set(closeAssassinationPromptAtom);
     set(skipSpeechAtom);
     set(recoveryErrorCodeAtom, code);
     set(runStatusAtom, get(gameStateAtom)?.phase === "GAME_OVER" ? "finished" : "error");
@@ -391,6 +393,34 @@ const abortAtom = atom<AbortController | null>(null);
 /** 暂停句柄留在私有 atom。写入函数值时用一层闭包，防止 Jotai 把它当作 updater。 */
 const pauseStateAtom = atom(false);
 const gateAtom = atom<(() => void) | null>(null);
+// Concurrent AI answers can reach the checkpoint hook while the dialog is open.
+// They share one release signal. Only the spectator's explicit pause is persisted.
+const assassinationPromptAtom = atom<{ closed: Promise<void>; close: () => void } | null>(null);
+export const assassinationPromptOpenAtom = atom(get => !!get(assassinationPromptAtom));
+export const canStartAssassinationAtom = atom(get => {
+  const state = get(visibleStateAtom);
+  const seat = get(mySeatAtom);
+  const status = get(runStatusAtom);
+  return (status === "running" || status === "interrupted") && state !== null &&
+    seat !== null && canStartAssassination(state, seat);
+});
+
+export const openAssassinationPromptAtom = atom(null, (get, set) => {
+  if (!get(canStartAssassinationAtom) || get(assassinationPromptAtom) || get(recoveryBusyAtom)) return;
+  let close!: () => void;
+  const closed = new Promise<void>(resolve => { close = resolve; });
+  set(assassinationPromptAtom, { closed, close });
+  get(speechPlayerAtom)?.setPaused(true);
+});
+
+export const closeAssassinationPromptAtom = atom(null, (get, set) => {
+  const prompt = get(assassinationPromptAtom);
+  if (!prompt) return;
+  set(assassinationPromptAtom, null);
+  prompt.close();
+  get(speechPlayerAtom)?.setPaused(get(pauseStateAtom));
+  get(gateAtom)?.();
+});
 
 /** 发牌与决策使用同一随机源，以支持确定性重放。写入函数值时用一层闭包。 */
 const rngAtom = atom<RngFn | null>(null);
@@ -454,7 +484,7 @@ export const liveDecisionsAtom = atom<readonly DecisionRecord[]>((get) => {
 // ---------------------------------------------------------------------------
 
 /** 循环是不是被按停了。只读——推进循环的能力不交给组件 */
-export const pausedAtom = atom((get) => get(pauseStateAtom));
+export const pausedAtom = atom((get) => get(pauseStateAtom) || get(assassinationPromptOpenAtom));
 
 /** 继续时同时释放挂起的决策，否则等待中的 Promise 会一直阻塞循环。 */
 export const togglePauseAtom = atom(null, (get, set) => {
@@ -493,7 +523,7 @@ export const hydrateVoiceAtom = atom(null, (_get, set) => {
 const unlockVoiceAtom = atom(null, (get, set) => {
   if (typeof window === "undefined" || !get(voicePreferenceAtom)) return;
   const player = get(speechPlayerAtom) ?? new SpeechPlayer();
-  player.setPaused(get(pauseStateAtom));
+  player.setPaused(get(pausedAtom));
   player.unlock();
   set(speechPlayerAtom, player);
 });
@@ -842,7 +872,7 @@ function validateHumanAction(turn: HumanTurn, action: GameAction): ActionProblem
 /** 无待处理回合时忽略重复或过期提交。 */
 export const submitActionAtom = atom(null, (get, set, action: GameAction) => {
   const pending = get(pendingTurnAtom);
-  if (!pending) return;
+  if (!pending || get(assassinationPromptOpenAtom)) return;
 
   const problem = validateHumanAction(pending.turn, action);
   if (problem) {
@@ -956,7 +986,7 @@ export const runGameAtom = atom(null, async (get, set) => {
   set(abortAtom, controller);
   set(unlockVoiceAtom);
   set(runStatusAtom, "running");
-  const paused = () => get(pauseStateAtom);
+  const paused = () => get(pausedAtom);
   const presentationPending = () => get(queuedSpeechCountAtom) > 0 || !!get(speechTaskAtom);
   const beforeNextStep = async (state: GameState) => {
     // After a resume, the opening of a segment can itself be waiting in the save.
@@ -1025,7 +1055,9 @@ export const runGameAtom = atom(null, async (get, set) => {
       locale: get(gameLocaleAtom),
       hooks: {
         beforeBatch: () => waitWhileBlocked(set, signal, paused),
-        onCheckpoint: (checkpoint, committed) => {
+        onCheckpoint: async (checkpoint, committed) => {
+          const prompt = get(assassinationPromptAtom);
+          if (prompt) await prompt.closed;
           signal.throwIfAborted();
           if (get(abortAtom) !== controller) return;
           return set(commitCheckpointAtom, checkpoint, committed);
@@ -1048,12 +1080,16 @@ export const runGameAtom = atom(null, async (get, set) => {
         },
       },
     });
+    signal.throwIfAborted();
     set(gameStateAtom, final);
     set(runStatusAtom, "finished");
     if (get(persistenceAtom)?.envelope) await set(retryFinishAtom);
     else await saveFinishedReview(get, set);
   } catch (error) {
     // 主动中止不是错误，不该在界面上弹红字。状态已由 resetGameAtom 归位
+    if (signal.aborted) return;
+    const prompt = get(assassinationPromptAtom);
+    if (prompt) await prompt.closed;
     if (signal.aborted) return;
     if (error instanceof SaveError) reportSaveError(set, error);
     else set(errorSourceAtom, sourceOfError(error));
@@ -1078,6 +1114,31 @@ export const runGameAtom = atom(null, async (get, set) => {
       set(thinkingAtom, EMPTY_THINKING);
     }
   }
+});
+
+export const confirmEarlyAssassinationAtom = atom(null, (get, set) => {
+  const state = get(visibleStateAtom);
+  const playerId = get(mySeatAtom);
+  const rng = get(rngAtom);
+  if (!state || playerId === null || !rng || !get(assassinationPromptOpenAtom) ||
+      !get(canStartAssassinationAtom) || get(recoveryBusyAtom)) return;
+
+  const next = reduce(state, { type: "START_ASSASSINATION", playerId }, rng);
+  get(abortAtom)?.abort();
+  set(skipSpeechAtom);
+  set(speechTaskAtom, null);
+  set(closeAssassinationPromptAtom);
+  const queued = get(queuedSpeechCountAtom);
+  if (queued) set(decisionsAtom, decisions => decisions.slice(0, -queued));
+  set(presentedStateAtom, null);
+  set(pendingTurnAtom, null);
+  set(thinkingAtom, EMPTY_THINKING);
+  set(errorSourceAtom, null);
+  set(gameStateAtom, next);
+  set(checkpointAtom, { state: next, batch: null });
+  // The driver persists its new checkpoint before asking the assassin for a target.
+  set(runStatusAtom, "ready");
+  return set(runGameAtom);
 });
 
 /** Resume the existing checkpoint without dealing again or creating a session. */
@@ -1134,6 +1195,7 @@ export const resetGameAtom = atom(null, (get, set) => {
   get(abortAtom)?.abort();
   set(abortAtom, null);
   set(skipSpeechAtom);
+  set(closeAssassinationPromptAtom);
   set(speechTaskAtom, null);
   set(voiceUnavailableStateAtom, false);
   get(speechPlayerAtom)?.setPaused(false);

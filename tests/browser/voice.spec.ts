@@ -71,6 +71,70 @@ const savedSpeeches = (page: Page) => page.evaluate(() => {
   return { generated, shown } as Record<"generated" | "shown", { seq: number; playerId: number; content: string }[]>;
 });
 
+for (const [language, width] of [["zh", 1280], ["en", 375]] as const) {
+  test(`early assassination preserves the draft, pauses speech and resumes at target selection (${language})`, async ({ page }) => {
+    const msg = messagesFor(language);
+    await page.setViewportSize({ width, height: 840 });
+    await page.route("**/api/tts", route => route.fulfill({ status: 502 }));
+    await fixture(page, language);
+    const { currentLeaderId: leader } = createGame({
+      config, humanSeat: 0, preferredHumanRole: "ASSASSIN", personas: makePlaceholderPersonas(4), rng: createRng(seed),
+    });
+    if (leader !== 0) await page.getByRole("button", { name: msg.setup.seatAria(leader), exact: true }).click();
+    await page.getByRole("button", { name: msg.setup.rolePreferenceChooseAria(msg.setup.rolePreferenceRandom) }).click();
+    await page.getByRole("radio", { name: msg.roles.ASSASSIN.label, exact: true }).click();
+    await page.keyboard.press("Escape");
+    await page.getByRole("button", { name: msg.setup.submit, exact: true }).click();
+    const trigger = page.getByRole("button", { name: msg.strike.start, exact: true });
+    await expect(trigger).toHaveCount(0);
+    await page.getByRole("button", { name: msg.role.flipToFront }).click();
+    await page.getByRole("button", { name: msg.role.start, exact: true }).click();
+    const draft = page.getByRole("textbox");
+    await draft.fill("My opening team");
+    const tableSeat = page.locator("button[aria-pressed=false]:visible").filter({ has: page.locator("[data-portrait-index]") });
+    const form = page.locator("section").filter({ has: draft }).last();
+    const candidates = width >= 1024 ? tableSeat : form.locator("button[aria-pressed=false]");
+    await candidates.first().click();
+    await candidates.first().click();
+    await expect(trigger).toBeInViewport({ ratio: 1 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await trigger.click();
+    const dialog = page.getByRole("dialog", { name: msg.strike.start });
+    await expect(dialog).toHaveAccessibleDescription(msg.strike.prompt);
+    await page.keyboard.press("Escape");
+    await expect(draft).toHaveValue("My opening team");
+    await form.getByRole("button", { name: msg.turn.submitTeam }).click();
+    await expect.poll(() => heard(page)).toHaveLength(1);
+    await expect.poll(async () => (await savedSpeeches(page)).generated.length).toBeGreaterThan(2);
+    await trigger.click();
+    const shown = (await savedSpeeches(page)).shown;
+    expect(await page.evaluate(() => window.speechFixture.paused)).toBe(true);
+    await dialog.getByRole("button", { name: msg.strike.cancel }).click();
+    expect(await page.evaluate(() => window.speechFixture.paused)).toBe(false);
+    await trigger.click();
+    await dialog.getByRole("button", { name: msg.strike.confirmStart }).click();
+    const target = page.getByRole("heading", { name: msg.turn.assassination.title });
+    await expect(target).toBeVisible();
+    await expect(trigger).toHaveCount(0);
+    expect((await savedSpeeches(page)).generated).toEqual(shown);
+    await page.getByRole("button", { name: msg.recovery.saveExit }).click();
+    await page.getByRole("button", { name: msg.recovery.resume, exact: true }).click();
+    await expect(target).toBeVisible();
+    const score = msg.history.score(0, 0);
+    await expect(page.getByText(msg.strike.earlyHint(score))).toBeVisible();
+    const hit = language === "zh";
+    const chosen = await page.evaluate(hit => {
+      const { players } = JSON.parse(localStorage.getItem("avalon:active-game:v1:local")!).snapshot.checkpoint.state;
+      return (players as { id: number; name: string; role: string }[]).find(p => p.role === (hit ? "MERLIN" : "ASSASSIN"))!;
+    }, hit);
+    const targetForm = page.locator("section").filter({ has: target }).last();
+    const targets = width >= 1024 ? tableSeat : targetForm.locator("button[aria-pressed=false]");
+    await targets.nth(chosen.id).click();
+    await targetForm.getByRole("button", { name: msg.strike.confirm(chosen.id, hit ? chosen.name : msg.strike.yourself) }).click();
+    await expect(page.getByText(msg.strike.earlyResult(hit, score), { exact: true })).toBeVisible();
+  });
+}
+
 async function expectVoiceMatchesPortrait(page: Page) {
   const speaker = (await savedSpeeches(page)).shown.at(-1)!;
   const portrait = page.locator("[data-portrait-index]:visible").nth(speaker.playerId);

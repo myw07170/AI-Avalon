@@ -1,6 +1,6 @@
 /** 将引擎给出的合法动作转成操作面板。组队和发言用模板填入玩家的选择。 */
 import type { Messages } from "@/i18n/messages";
-import type { GameAction, PlayerId, PlayerView } from "@/lib/game";
+import { MISSIONS_TO_WIN, type GameAction, type PlayerId, type PlayerView } from "@/lib/game";
 import type { HumanTurn } from "@/lib/ai/orchestrator";
 import { describeRole, type SeatTone } from "@/components/table/role-card-model";
 
@@ -263,7 +263,9 @@ function assassinationForm(turn: HumanTurn, msg: Messages): AssassinationForm | 
     title: msg.turn.assassination.title,
     // rules.md §4.5 允许指自己和队友，就是为了不出现"没有合法目标"的死局。
     // 玩家看到自己也在名单里会以为是 bug，所以直说
-    hint: msg.turn.assassination.hint,
+    hint: turn.view.goodScore < MISSIONS_TO_WIN
+      ? msg.strike.earlyHint(msg.history.score(turn.view.goodScore, turn.view.evilScore))
+      : msg.turn.assassination.hint,
     targets,
   };
 }

@@ -32,6 +32,7 @@ GAME_OVER             公开所有身份
 | MISSION_RESULT | `NEXT` | 坏人积分 = 3 | GAME_OVER（坏人胜） |
 | MISSION_RESULT | `NEXT` | 均未到 3 | TEAM_BUILDING（进入下一轮） |
 | ASSASSINATION | `ASSASSINATE` | 刺客选择合法目标 | GAME_OVER |
+| 身份揭示至任务结果 | `START_ASSASSINATION` | 真人刺客主动确认，坏人尚未赢得三次任务 | ASSASSINATION |
 
 `TEAM_VOTE` 若开启变体 `forcePassOnLastAttempt`，进入该阶段时若 `rejectCount === maxRejects - 1`，则不接受 `CAST_VOTE`，直接以 `forced: true` 记一条通过的提议并转入 `MISSION_EXECUTION`。
 

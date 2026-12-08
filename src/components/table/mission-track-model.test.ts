@@ -205,7 +205,7 @@ describe("否决计数器", () => {
   it("没被否决过就不显示提议次数", async () => {
     for (const view of await manyViews()) {
       const track = describeTrack(view);
-      if (view.rejectCount === 0) {
+      if (view.rejectCount === 0 || view.phase === "GAME_OVER" || view.phase === "ASSASSINATION") {
         expect(track.attemptLabel).toBeNull();
       } else {
         expect(track.attemptLabel).toBe(`第 ${view.rejectCount + 1} 次提议`);

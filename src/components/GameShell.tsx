@@ -8,12 +8,14 @@ import { useMessages } from "@/i18n/useMessages";
 import { hydrateVoiceAtom, isSpectatingAtom, restartGameAtom, runStatusAtom, saveAndExitAtom, toggleVoiceAtom, voiceEnabledAtom } from "@/store/game";
 import { AiCallError } from "@/components/actions/AiCallError";
 import { ActionPanel } from "@/components/actions/ActionPanel";
+import { EarlyAssassinationDialog } from "@/components/actions/EarlyAssassinationDialog";
 import { cn } from "@/lib/utils";
 import { AppHeader } from "./AppHeader";
 import { GameOverPanel } from "@/components/review/GameOverPanel";
 import { InGameLayout } from "@/components/table/InGameLayout";
 import { MissionTrack } from "@/components/table/MissionTrack";
 import { RoleCard } from "@/components/table/RoleCard";
+import { RoleCardDialog } from "@/components/table/RoleCardDialog";
 import { SeatTable } from "@/components/table/SeatTable";
 import { SpeechFeed } from "@/components/timeline/SpeechFeed";
 import { SetupScreen } from "@/components/setup/SetupScreen";
@@ -44,6 +46,7 @@ function Screen() {
   const [setupDraft, setSetupDraft] = useState<SetupDraft>(() => defaultDraft());
   const lobby = status === "idle" || status === "error";
   const playing = status === "ready" || status === "running" || status === "interrupted";
+  const seatedInGame = (status === "running" || status === "interrupted") && !spectating;
   const screen = lobby ? "lobby" : status === "interrupted" ? "running" : status;
 
   useEffect(() => {
@@ -74,11 +77,13 @@ function Screen() {
   return <>
     <AppHeader account={<AccountButton />} playing={playing}
       actions={playing && <>
+        {seatedInGame && <EarlyAssassinationDialog />}
+        {seatedInGame && <RoleCardDialog />}
         <button type="button" onClick={() => toggleVoice()} className="ui-button" aria-label={msg.voice.toggle} aria-pressed={voiceEnabled} title={msg.voice.toggle}>
           {voiceEnabled ? <Volume2 className="size-4 text-brass" aria-hidden /> : <VolumeX className="size-4" aria-hidden />}
           <span className="hidden xl:inline">{msg.voice.toggle}</span>
         </button>
-        {(status === "running" || status === "interrupted") && !spectating && <button type="button" onClick={() => reset()} className="ui-button" aria-label={msg.shell.restart}><RotateCcw className="size-4" aria-hidden /><span className="hidden xl:inline">{msg.shell.restart}</span></button>}
+        {seatedInGame && <button type="button" onClick={() => reset()} className="ui-button" aria-label={msg.shell.restart}><RotateCcw className="size-4" aria-hidden /><span className="hidden xl:inline">{msg.shell.restart}</span></button>}
         <button type="button" onClick={() => void saveExit()} className="ui-button" aria-label={msg.recovery.saveExit}><LogOut className="size-4" aria-hidden /><span className="hidden xl:inline">{msg.recovery.saveExit}</span></button>
       </>} />
     {content}

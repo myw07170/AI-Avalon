@@ -314,9 +314,9 @@ export const zh = {
         evilBody: "坏人可以投失败破坏任务，也可以故意投成功隐藏自己。任务成功不等于队伍里没有坏人。",
         threshold:
           "通常 1 张失败票就会让任务失败；7 人及以上的第 4 轮需要 2 张。即使只有 1 张而任务成功，那张失败票仍证明车上有坏人。",
-        assassinationTitle: "三次成功之后：刺杀",
+        assassinationTitle: "刺杀梅林",
         assassinationBody:
-          "第三次成功后不再发言，直接由刺客指定一人。命中梅林，坏人翻盘；刺错，好人才真正获胜。",
+          "第三次任务成功后，由刺客指定一人。若你是刺客，也可以在对局中点击「刺杀」提前指认。刺中梅林则坏人获胜，刺错则好人获胜。",
       },
 
       roles: {
@@ -492,6 +492,8 @@ export const zh = {
     tapToReveal: "点击查看身份",
     flipToFront: "翻开查看身份",
     flipToBack: "盖回身份牌",
+    cardTitle: "身份牌",
+    closeCard: "关闭身份牌",
     knowledgeTitle: "你知道的",
   },
 
@@ -628,6 +630,13 @@ export const zh = {
 
   /** assassination-model.ts */
   strike: {
+    start: "刺杀",
+    humanAbility: "你认得除奥伯伦外的坏人。你可以在对局中点击「刺杀」提前指认梅林，也可以等到三次任务成功。刺中则坏人获胜，刺错则好人获胜。",
+    prompt: "确定直接结束对局进行刺杀？若刺中梅林则获胜，否则为失败",
+    cancel: "取消",
+    confirmStart: "确认刺杀",
+    earlyHint: (score: string) => `任务比分为${score}。选出你认为是梅林的人。刺中则坏人获胜，刺错则好人获胜。你也可以选择自己或队友。`,
+    earlyResult: (hit: boolean, score: string) => `任务比分为${score}。${hit ? "刺客提前刺中了梅林" : "刺客提前刺杀，未能刺中梅林"}。`,
     riskSelf: `你不可能是${R.MERLIN.label}。刺中自己，好人直接获胜。`,
     riskAlly: "他是你的队友。刺中队友，好人直接获胜。",
     allKnown: (total: number) =>
