@@ -68,7 +68,7 @@ export const en: Messages = {
     advancedStats: "Model timing", pending: "In progress",
   },
   app: {
-    title: "Avalon",
+    title: "AI Avalon",
     tagline: "One player. A table of talking AIs.",
     localeShort: "EN",
     switchTo: "Switch to English",

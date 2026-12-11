@@ -28,6 +28,8 @@ for (const locale of ["zh", "en"] as const) {
         await page.route("**/api/game-sessions/*/review", (route) => route.fulfill({ json: { review: snapshot } }));
         await page.goto("/reviews/ui-fixture");
         await page.addStyleTag({ content: "nextjs-portal { display: none !important; }" });
+        await expect(page).toHaveTitle(msg.app.title);
+        await expect(page.getByRole("banner").getByRole("link", { name: msg.app.title, exact: true })).toBeVisible();
         await expect(page.getByRole("tab", { name: msg.ui.overview, exact: true })).toHaveAttribute("aria-selected", "true");
         await expect(page.getByRole("heading", { name: msg.gameOver.allRoles, exact: true })).toBeVisible();
         await expect(page.locator("[data-role-art]")).toHaveCount(snapshot.view.players.length);

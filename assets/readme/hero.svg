@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1200" height="360" viewBox="0 0 1200 360" role="img" aria-labelledby="title desc">
-  <title id="title">Avalon</title>
+  <title id="title">AI Avalon</title>
   <desc id="desc">Six face-down role cards circle an engraved compass. One seat at the Round Table is outlined in brass.</desc>
   <defs>
     <radialGradient id="table-light" cx="49%" cy="46%" r="54%">
@@ -16,8 +16,8 @@
   <rect width="1200" height="360" rx="22" fill="#071421"/>
 
   <g id="wordmark" transform="translate(67 0)">
-    <text y="217" fill="#ECE5D8" font-family="Georgia, 'Times New Roman', serif" font-size="125" letter-spacing="4">AVALON</text>
-    <path d="M5 245H223 M223 245l8-5 8 5-8 5Z M239 245H457" fill="none" stroke="#DEC082" stroke-opacity=".65" stroke-width="1.5"/>
+    <text x="278" y="217" text-anchor="middle" fill="#ECE5D8" font-family="Georgia, 'Times New Roman', serif" font-size="108" letter-spacing="4">AI AVALON</text>
+    <path d="M5 245H270 M270 245l8-5 8 5-8 5Z M286 245H551" fill="none" stroke="#DEC082" stroke-opacity=".65" stroke-width="1.5"/>
   </g>
 
   <g id="round-table" transform="translate(891 180)">

@@ -2,7 +2,7 @@
 
 ## Supported versions
 
-Avalon has not published a versioned release yet. Security fixes are made only on the current `main` branch.
+AI Avalon has not published a versioned release yet. Security fixes are made only on the current `main` branch.
 
 | Version | Supported |
 | --- | --- |
