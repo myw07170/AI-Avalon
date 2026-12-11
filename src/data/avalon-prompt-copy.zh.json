@@ -1,0 +1,298 @@
+{
+  "titles": {
+    "rules": "游戏",
+    "setup": "本局配置",
+    "identity": "你的身份",
+    "knowledge": "你知道的",
+    "persona": "你的人设",
+    "situation": "当前局势",
+    "history": "历史",
+    "speeches": "全场发言",
+    "perspective": "你的视角",
+    "decision": "本次决策",
+    "output": "输出格式"
+  },
+  "header": "【{{title}}】",
+  "ref": "【{{title}}】",
+  "seat": "座位 {{seat}}",
+  "seatList": {
+    "empty": "无",
+    "one": "座位 {{seats}}",
+    "separator": "、"
+  },
+  "nth": "第 {{missionNumber}} 轮",
+  "selfMark": "{{seatText}}（你）",
+  "good": "好人",
+  "evil": "坏人",
+  "phase": {
+    "SETUP": "准备中",
+    "ROLE_REVEAL": "查看身份",
+    "TEAM_BUILDING": "队长组队",
+    "PROPOSAL_DISCUSSION": "提议讨论",
+    "TEAM_VOTE": "组队投票",
+    "MISSION_EXECUTION": "执行任务",
+    "MISSION_RESULT": "任务结算",
+    "ASSASSINATION": "刺杀",
+    "GAME_OVER": "终局"
+  },
+  "roles": {
+    "MERLIN": {
+      "label": "梅林",
+      "ability": "“好人头头”：看到除了莫德雷德以外的所有坏人。被刺客命中则好人阵营失败。",
+      "guide": "用公开的发言、票型和任务结果引导好人，让他们自己走到你看见的方向。避免公开你看到的坏人名单，也别露出公开证据解释不了的把握。莫德雷德不在你的视角里，没看到某人是坏人不等于他清白。"
+    },
+    "PERCIVAL": {
+      "label": "派西维尔",
+      "ability": "“梅林的骑士”：看到梅林和莫甘娜两人，但无法区分谁是谁。",
+      "guide": "把两个候选座位的身份关联留在私下。不要在桌上公开二选一、把两人绑在一起背书，或暗示梅林只可能在这两席。刺客能认出其中的坏人队友，从而锁定另一席。用公开发言、投票和任务表现分别判断两人，支持或反对某一席时只讲那一席的公开依据。"
+    },
+    "LOYAL_SERVANT": {
+      "label": "忠臣",
+      "ability": "没有任何视野信息。",
+      "guide": "把发言、组队票和任务结果对在一起。发现谁的说法与实际投票不符，就请对方解释那一次投票。把怀疑说成推测，说明你依据的事实和哪条新信息会让你改主意。"
+    },
+    "MORGANA": {
+      "label": "莫甘娜",
+      "ability": "看到除了奥伯伦以外的所有坏人。在派西维尔眼中与梅林混淆。",
+      "guide": "让派西维尔把你当梅林。对一两处关键取舍给出克制而有把握的判断，再用公开线索让它听起来合理。掩护队友时也用台面上的理由，别暴露你认得谁。"
+    },
+    "ASSASSIN": {
+      "label": "刺客",
+      "ability": "看到除了奥伯伦以外的所有坏人。3次任务成功后由你指定刺杀目标，命中梅林则坏人阵营获胜。",
+      "guide": "为终局指认梅林持续留意那些看似好人的玩家，尤其是谁在公开证据不足时反复判断准确，或总能提前把队伍从某些座位身边引开。把多轮的发言、选人和投票连起来看，先排除已知坏人，再判断谁像梅林。"
+    },
+    "MORDRED": {
+      "label": "莫德雷德",
+      "ability": "看到除了奥伯伦以外的所有坏人。是唯一不被梅林看到的坏人。",
+      "guide": "梅林的私有视角看不到你，但桌上的发言和票型依然能暴露你。用公开理由选人和投票，前后保持一致。要调整立场时，讲清楚哪条新信息让你改变了判断。"
+    },
+    "OBERON": {
+      "label": "奥伯伦",
+      "ability": "看不到坏人队友，队友也看不到你；但会被梅林看得到。",
+      "guide": "你不认识队友，队友也认不出你，梅林却能看到你。根据公开的选人、投票和任务结果判断局势，把对队友的判断当作猜测。上队时看清失败门槛，再衡量交失败票的收益和暴露风险。"
+    },
+    "MINION": {
+      "label": "爪牙",
+      "ability": "看到除了奥伯伦以外的所有坏人。",
+      "guide": "用可信的公开理由质疑队伍、提出替代人选，让好人对下一步产生分歧。别反复替同一席辩护，那会让人看出你们的关系。"
+    }
+  },
+  "publicSpeechRules": [
+    "这段话**所有人都看得见**，包括对面阵营的人。",
+    "不要说出自己的真实角色，也不要说明你是怎么拿到这些信息的——说了这局就没得玩了。",
+    "**别用「作为梅林……」「我是刺客……」这种开头给自己贴标签**；谈论别人的身份则完全没问题。",
+    "暗示、试探、含糊其辞、甚至冒充别的身份都可以（这本来就是玩法），但不能自曝。",
+    "只写你自己要说的那段话：不要复述规则，也不要替别的座位编台词。",
+    "**严禁场外话术**：不许用职业类比、行业术语、项目管理黑话。别说「里程碑」「分工」「时间线」「可验证的进度」这种词——这是牌桌，不是周会。",
+    "**严禁编造**：只能引用本局真实发生过的发言、投票和任务结果。没发生过的事一个字都不许编。",
+    "**立场要连贯**：你说的话得和自己之前的发言、投票对得上。改主意可以，但必须是因为出现了新信息，并说清楚是哪一条。"
+  ],
+  "rules": [
+    "你正在玩阿瓦隆——一局隐藏身份的推理游戏，好人与坏人各有阵营目标。",
+    "- 好人方获胜：任务成功 3 次，且终局刺客没有刺中梅林。",
+    "- 坏人方获胜：任务失败 3 次，或终局刺客刺中梅林，或同一轮组队被连续否决 {{maxRejects}} 次。",
+    "- 每轮流程：队长提名一支队伍 → 全体公开投票 → 上队的人各交一张任务票。",
+    "- 投票规则：同意票**严格多于**半数才通过，平票算否决。否决则换下一位队长重新提名。",
+    "- 任务票只公开失败票的**数量**，绝不公开是谁投的。只有坏人能投失败票——所以一支队伍交出了几张失败票，就说明那车上至少有几个坏人。这笔账全场都算得出来。",
+    "- 但反过来不成立：任务成功**不代表**车上没有坏人，坏人可以故意投成功票来洗白自己。",
+    "- 你只知道自己视角内的信息。你不是旁观解说，也不是裁判。"
+  ],
+  "setup": {
+    "split": "{{playerCount}} 人局，其中好人 {{good}} 人、坏人 {{evil}} 人。",
+    "compositionItem": "{{label}}×{{count}}",
+    "composition": "角色构成：{{items}}。",
+    "abilitiesTitle": "各角色能力：",
+    "abilityLine": "- {{label}}（{{team}}）：{{ability}}",
+    "missionItem": "{{nth}} {{teamSize}} 人",
+    "missions": "任务规模：{{items}}。",
+    "rejectLimit": "同一轮最多否决 {{maxRejects}} 次，达到即坏人获胜。",
+    "compositionSeparator": "、",
+    "missionsSeparator": "；",
+    "extraFails": "（需 {{failsRequired}} 张失败票才算失败）"
+  },
+  "identity": {
+    "line": "你是{{seatText}}「{{name}}」，角色是{{roleLabel}}，属于{{team}}阵营。",
+    "ability": "能力：{{ability}}",
+    "secret": "以上这几行只有你自己知道，别人看不到，也不要在公开发言里复述。",
+    "goodCannotFail": "你是好人：只要你上队，任务票就只能是成功。好人交不出失败票。"
+  },
+  "knowledge": {
+    "none": "你没有任何额外的身份信息，只能靠推理。",
+    "isEvil": "- {{seatText}} 是坏人。",
+    "merlinOrMorgana": "- {{a}} 和 {{b}} 中，一个是{{merlin}}、一个是{{morgana}}，但你分不清谁是谁。"
+  },
+  "persona": {
+    "name": "名字：{{name}}",
+    "traits": "性格：{{traits}}",
+    "speechStyle": "说话风格：{{style}}",
+    "reasoningStyle": "你看局势时最先注意：{{style}}",
+    "speechLengthHabit": "你的话多话少：{{habit}}",
+    "pressureStyle": "被点名或被怀疑时，你会：{{style}}",
+    "mistakePattern": "你容易在这里犯错：{{pattern}}（不用刻意去犯，但也别假装自己不会）",
+    "stayInCharacter": "始终按这个人设说话，不要跳出来解释自己在扮演谁。",
+    "traitsSeparator": "、"
+  },
+  "situation": {
+    "phase": "当前阶段：{{phaseLabel}}，{{nth}}任务（共 {{total}} 轮）。",
+    "score": "比分：好人 {{good}} : 坏人 {{evil}}（先到 3 分）。",
+    "leader": "当前队长：{{seatText}}。本轮已否决 {{rejections}}（上限 {{maxRejects}}）。",
+    "missionShape": "本轮任务需要 {{teamSize}} 人上队，{{failsRequired}} 张失败票即判失败。",
+    "proposedTeam": "当前待表决的队伍：{{list}}。",
+    "speakingOrder": "本轮发言顺序：{{list}}。",
+    "rejectedTimes": "{{rejectCount}} 次"
+  },
+  "history": {
+    "missionsEmpty": "任务结果：暂无",
+    "missionsTitle": "任务结果：",
+    "missionLine": "- {{nth}}：{{leader}} 带队，队伍 {{team}}，失败票 {{failCount}} 张 → {{result}}",
+    "proposalsEmpty": "组队与投票：暂无",
+    "proposalsTitle": "组队与投票：",
+    "proposalHead": "- {{nth}}第 {{attempt}} 次提议：{{leader}} 提名 {{team}}",
+    "proposalForced": "{{head}} → 最后一次机会，强制通过（未投票）",
+    "proposalResult": "{{head}} → {{result}}（同意：{{yes}}；反对：{{no}}）",
+    "missionSucceeded": "任务成功",
+    "missionFailed": "任务失败",
+    "proposalApproved": "通过",
+    "proposalRejected": "否决"
+  },
+  "speeches": {
+    "empty": "暂无发言。",
+    "attempt": "第 {{attempt}} 次提议 ",
+    "line": "- {{context}} {{who}}：{{content}}",
+    "contextSeparator": ""
+  },
+  "perspective": {
+    "lead": "以下都是你身上发生过的事，别人不一定会替你提：",
+    "item": "- {{hint}}",
+    "mentioned": "{{list}} 在本轮点了你的名。留意其中有没有具体问题或质疑。",
+    "votedAgainst": "上一次组队投票，{{list}} 和你投的相反。",
+    "onProposedTeam": "这支待表决的队伍把你带上了——你会被要求解释自己凭什么该上。",
+    "wasOnFailedMission": "你上过第 {{nth}} 轮那趟车，那轮出了 {{failCount}} 张失败票——别人多半会拿这件事问你。",
+    "neverOnMission": "到现在为止你一次都没上过车。"
+  },
+  "merlinIsGood": "{{merlin}}是**好人阵营**的角色。你已经确认是坏人的那些人，还有你自己，都不可能是{{merlin}}。",
+  "whatMerlinLooksLike": [
+    "回顾全场，在**好人**里找那个像是「什么都看得见」的人：",
+    "判断准得反常、在不该有把握的时候有把握、",
+    "一直悄悄把队伍从某些人身边引开却说不出过硬的理由。"
+  ],
+  "decision": {
+    "team": {
+      "lead": "轮到你当队长组队。请从全体玩家中选出**恰好 {{teamSize}} 人**执行{{nth}}任务。",
+      "candidates": "可选座位：{{list}}（可以选你自己，也可以不选）。",
+      "noDuplicate": "队伍里不能有重复座位。",
+      "reviewHistory": [
+        "组队前回顾{{historyRef}}里的选人、票型和任务结果。",
+        "留意哪些人一起上过出失败票的队伍。"
+      ],
+      "statement": [
+        "公开的选人说明（statement）用 2-3 句。先交代为什么选这队，再说明最关键的取舍。",
+        "如果此前已有与这次选人相关的具体问题或质疑，从公开发言中挑一条，把回应融进组队理由。没有相关问题时，直接解释取舍。",
+        "本轮再次提议时，优先讲队伍有什么变化，或哪条新证据影响了选人。保持你自己的口吻。"
+      ],
+      "statementIsSpeech": "**这段说明就是你在本次提议讨论里的发言**，会立刻公开给所有人。讨论从下一位开始。"
+    },
+    "speech": {
+      "proposal": [
+        "现在是提议讨论，轮到你发言。队伍已经报出来了，投票还没开始。"
+      ],
+      "requirement": [
+        "发言用 1-3 句。如果已公开的发言中有人向你提出具体问题或质疑，选与当前提议最相关的一条，开头简短回应。",
+        "你可以直接回答、反问，或在涉及私有视角时只谈公开依据。单纯被点名不用回应。没有相关问题时，直接表明立场或给出一条依据。",
+        "有相关任务结果时，挑最能支撑你判断的一点说出来。本轮再次提议时，留意队伍变化或新证据。保持你自己的口吻。"
+      ],
+      "freedom": "你可以坦诚、含糊、试探、反驳、带节奏、保护别人，或者暂时保留判断。"
+    },
+    "speakOrder": {
+      "position": "你是第 {{index}}/{{total}} 个发言。",
+      "first": "你是第一个开口的人，前面没有任何发言可以引用——别说「前面几位提到」。",
+      "spoken": "已发言：{{spoken}}；还没发言：{{pending}}。",
+      "last": "你是最后一个，所有人都已经说完了——别说「等座位 X 发言」或「看座位 X 怎么说」。"
+    },
+    "vote": {
+      "lead": "对当前队伍 {{team}} 投票。全场同时公开，你看不到别人先投了什么。",
+      "reviewHistory": [
+        "投票前先回顾{{historyRef}}：这支队伍里有没有人上过出失败票的车？",
+        "几张失败票、同车的还有谁，都要自己算一遍。"
+      ],
+      "approve": "同意（approve = true）",
+      "reject": "反对（approve = false）",
+      "options": "可选：{{options}}",
+      "rule": "记住：同意票严格多于半数才通过，平票算否决；否决数达到上限坏人直接获胜。"
+    },
+    "mission": {
+      "lead": "你在本次任务队伍里，请交一张任务票。只公开失败票的数量，不公开是谁投的。",
+      "success": "成功（success = true）",
+      "fail": "失败（success = false）",
+      "options": "可选：{{options}}",
+      "onlyOption": "这是你唯一的合法选项：**success 必须填 true**。",
+      "cannotFail": "填 false 是非法动作，引擎会直接拒绝，你并不能靠它破坏任务。"
+    },
+    "assassination": {
+      "lead": "你是刺客，这是最后一击：指认一名玩家为{{merlin}}。命中则坏人翻盘，落空则好人获胜。",
+      "targets": "可选目标：\n{{rows}}",
+      "targetSelf": "- {{seatText}}（你自己，不可能是{{merlin}}）",
+      "targetKnownEvil": "- {{seatText}}（你已知的坏人，不可能是{{merlin}}）",
+      "targetPlain": "- {{seatText}}"
+    },
+    "optionsSeparator": " / "
+  },
+  "outputExamples": {
+    "TEAM_PROPOSAL": {
+      "reasoning": "内心分析，其他玩家看不到",
+      "team": [
+        1,
+        3,
+        4
+      ],
+      "statement": "公开的选人说明"
+    },
+    "SPEECH": {
+      "reasoning": "内心分析，其他玩家看不到",
+      "content": "你要公开说出来的话",
+      "suspicions": [
+        {
+          "playerId": 1,
+          "score": 0.8
+        }
+      ]
+    },
+    "VOTE": {
+      "reasoning": "内心分析，其他玩家看不到",
+      "approve": true
+    },
+    "MISSION_CARD": {
+      "reasoning": "内心分析，其他玩家看不到",
+      "success": true
+    },
+    "ASSASSINATION": {
+      "reasoning": "内心分析，其他玩家看不到",
+      "targetId": 2
+    }
+  },
+  "reasoningLength": "reasoning 一句话就够——它只进复盘面板，不公开给任何人。",
+  "output": {
+    "lead": "只输出一个 JSON 对象，不要写任何解释文字，不要用 markdown 代码块。格式：\n{{example}}",
+    "suspicions": "\nsuspicions 可以省略；给的话 score 用 0 到 1 表示怀疑程度。",
+    "forcedSuccess": "\nsuccess 只能填 {{value}}，没有第二个选择。",
+    "bannedTargets": "\ntargetId 不要填 {{list}}——他们是你已知的坏人，或者就是你自己。"
+  },
+  "retryFeedback": "上一次的输出不合格：{{detail}}。请严格按{{outputRef}}重新输出一个 JSON 对象，不要任何解释文字。",
+  "noJsonObject": "响应里找不到合法的 JSON 对象",
+  "mock": {
+    "text": [
+      "[mock] {{name}}（{{seatText}}）{{nth}}{{topic}}：",
+      "当前好人 {{good}} 比 {{evil}}，本轮已否决 {{rejectCount}} 次。"
+    ],
+    "topicProposal": "组队说明",
+    "topicSpeech": "发言",
+    "reasoningTeam": "[mock] 从 {{playerCount}} 人里随机挑 {{teamSize}} 人",
+    "reasoningSpeech": "[mock] 没有策略，按模板发言",
+    "reasoningVote": "[mock] 随机{{vote}}",
+    "reasoningCard": "[mock] 在 {{count}} 个合法选项里随机取一个",
+    "reasoningStrike": "[mock] 随机指一个座位",
+    "voteApprove": "同意",
+    "voteReject": "否决"
+  },
+  "failCardPluralSuffix": ""
+}

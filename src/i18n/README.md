@@ -17,13 +17,13 @@ SSR 与客户端首帧使用固定中文初值，挂载后优先恢复 `avalon.l
 - `@/lib/game/types` 的**类型**：`Role` / `Phase` / `WinReason` 这类枚举当 `Record<K, string>` 的键，
   以及 `ConfigIssueCode`、`ActionProblem`、`EngineErrorCode` 这三个"某件事为什么不允许"的结构化答案
 - `@/lib/ai/errors` 的 `AiErrorCode`（同上，只是错误分类的另一半）
+- `@/data/avalon-prompt-copy.zh.json` 与 `@/data/avalon-prompt-copy.en.json` 的公共角色文案（静态数据）
 - `jotai`（只在四个 `"use client"` 文件里）
 
 **不 import** `@/store/*`、`@/components/*`、以及任何一层的运行期值。
 
 理由不是洁癖：`lib/ai/prompt.ts`、`lib/game/config.ts`、`store/game.ts` 三层都要 import 这里。
-只要这里反向依赖了其中任何一层，就是一个循环。上面那几个都是纯类型，
-`import type` 在运行期不留任何东西。
+只要这里反向依赖了其中任何一层，就会形成循环。对引擎和 AI 层的 `import type` 在运行期不留任何东西。
 
 ## 引擎不产出人类语言
 
@@ -41,7 +41,7 @@ SSR 与客户端首帧使用固定中文初值，挂载后优先恢复 `avalon.l
 | --- | --- |
 | `locale.ts` | `Locale` / `LOCALES` / `DEFAULT_LOCALE` / `HTML_LANG` / `STORAGE_KEY` / `isLocale` / `resolveBrowserLocale`。不依赖任何东西 |
 | `plural.ts` | `plural(n, one, other)`。英文单复数，四行 |
-| `roles.ts` | `ROLE_TEXT`。**UI 与 prompt 语料共用**，两边都 import 它 |
+| `roles.ts` | `ROLE_TEXT`。从对应语言的 JSON 读取 UI 与 prompt 共用的角色名和能力 |
 | `messages.zh.ts` | 中文目录，**母版**。`Messages` 类型从它推导 |
 | `messages.en.ts` | 英文目录，声明成 `: Messages`——漏译是 tsc 错误 |
 | `messages.ts` | `MESSAGES` / `messagesFor(locale)` |
@@ -50,6 +50,8 @@ SSR 与客户端首帧使用固定中文初值，挂载后优先恢复 `avalon.l
 | `LocaleGate.tsx` | 水合 + 写 `<html lang>` / `data-locale`，渲染本地化 `<title>` |
 | `LocaleSwitcher.tsx` | 右上角的切换按钮 |
 | `catalog.test.ts` | 键对齐 + **en 目录里不许有汉字** |
+
+对局 AI 提示词分为[中文版](../data/avalon-prompt-copy.zh.json)和[英文版](../data/avalon-prompt-copy.en.json)。在对应文件中编辑 `rules`、`roles.<角色>.guide` 及其他文案。模板里的 `{{变量名}}` 由代码填入，编辑时保留需要的占位符。`rules` 和 `publicSpeechRules` 的条目逐行输出，其他分段模板按原样连接，英文片段之间所需的空格放在字符串里。
 
 ## 怎么加一条文案
 

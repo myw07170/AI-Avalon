@@ -119,7 +119,7 @@ function identitySection(view: PlayerView, copy: Copy): string {
       view.selfTeam === "GOOD" ? c.good : c.evil,
     ),
     c.identity.ability(meta.ability),
-    c.roleHints[view.selfRole],
+    c.roleGuide(view.selfRole),
     // 角色名就印在上面这几行里，模型最容易顺手把它复述进公开发言，所以在源头标一次
     c.identity.secret,
   ];
@@ -466,10 +466,11 @@ function outputSection(req: AnyRequest, copy: Copy): string {
   // 而这里不提角色名一样说得清楚
   const noSelfHit = banned.length > 0 ? c.output.bannedTargets(c.seatList(banned)) : "";
 
+  const example = JSON.stringify(c.outputExamples[req.kind]);
   return section(
     copy,
     "output",
-    `${c.output.lead(c.outputExamples[req.kind])}\n${c.reasoningLength}${extra}${forced}${noSelfHit}`,
+    `${c.output.lead(example)}\n${c.reasoningLength}${extra}${forced}${noSelfHit}`,
   );
 }
 

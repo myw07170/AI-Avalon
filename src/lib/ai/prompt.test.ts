@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import enCopy from "@/data/avalon-prompt-copy.en.json";
+import zhCopy from "@/data/avalon-prompt-copy.zh.json";
 import type { Locale } from "@/i18n/locale";
 import { ROLE_TEXT } from "@/i18n/roles";
 import { createConfig } from "../game/config";
@@ -309,7 +311,10 @@ describe("信息隔离", () => {
     expect(body).not.toContain("座位 6 和 座位 2 中");
   });
 
-  it("【全场发言】原样转录 view.speeches，不加工也不添油加醋", () => {
+  it.each([
+    { locale: "zh", first: "2 号的票很难解释", humanSpeech: "我觉得 4 号是梅林。{{who}} $&" },
+    { locale: "en", first: "Seat 2's vote is hard to explain", humanSpeech: "I think Seat 4 is Merlin. {{who}} $&" },
+  ] as const)("$locale 提示词原样保留真人发言，即使内容像模板", ({ locale, first, humanSpeech }) => {
     const state = build(TEN, {
       phase: "TEAM_BUILDING",
       speeches: [
@@ -319,7 +324,7 @@ describe("信息隔离", () => {
           phase: "PROPOSAL_DISCUSSION",
           missionIndex: 0,
           attempt: 0,
-          content: "2 号的票很难解释",
+          content: first,
         },
         {
           seq: 1,
@@ -327,16 +332,18 @@ describe("信息隔离", () => {
           phase: "PROPOSAL_DISCUSSION",
           missionIndex: 0,
           attempt: 0,
-          content: "我觉得 4 号是梅林",
+          content: humanSpeech,
         },
       ],
     });
-    const body = sectionsOf(promptFor(state, 3, "TEAM_PROPOSAL")).get("全场发言") ?? "";
+    state.players[7]!.isHuman = true;
+    const body = sectionsOf(promptFor(state, 3, "TEAM_PROPOSAL", locale), locale)
+      .get(PROMPT_COPY[locale].titles.speeches) ?? "";
     const lines = body.split("\n").filter((l) => l.startsWith("- "));
     expect(lines).toHaveLength(2);
-    expect(body).toContain("2 号的票很难解释");
+    expect(lines[0]).toContain(first);
     // 别人在发言里点名"梅林"是玩游戏，不是泄漏——这一段刻意不在 CLEAN_SECTIONS 里
-    expect(body).toContain("我觉得 4 号是梅林");
+    expect(lines[1]?.endsWith(humanSpeech)).toBe(true);
   });
 
   /**
@@ -570,8 +577,7 @@ describe("合法选项只从 legalActions 渲染", () => {
 
     expect(proposing).toContain("回顾【历史】");
     expect(voting).toContain("上过出失败票的车");
-    // 这一句是整次改动的题眼：推理靠说才能传播
-    expect(speaking).toContain("得自己说出来");
+    expect(speaking).toContain("有相关任务结果时，挑最能支撑你判断的一点说出来");
   });
 
   /**
@@ -818,22 +824,111 @@ describe("发言长度", () => {
 describe("角色专属提醒", () => {
   const state = build(TEN, { phase: "TEAM_BUILDING", currentLeaderId: 3 });
 
-  it("梅林拿到「别把名单说太明」，忠臣拿不到", () => {
+  it("梅林的身份指南要求用公开证据引导，并提醒莫德雷德的盲区", () => {
     const merlin = sectionsOf(promptFor(state, 0, "SPEECH")).get("你的身份") ?? "";
     const servant = sectionsOf(promptFor(state, 9, "SPEECH")).get("你的身份") ?? "";
-    expect(merlin).toContain("说得越准，死得越快");
-    expect(servant).not.toContain("说得越准，死得越快");
+    expect(merlin).toContain("避免公开你看到的坏人名单");
+    expect(merlin).toContain("莫德雷德不在你的视角里");
+    expect(servant).not.toContain("避免公开你看到的坏人名单");
     expect(servant).toContain("没有任何视野信息");
   });
 
-  it("每个角色拿到的提醒各不相同", () => {
-    const hints = new Set(
-      state.players.map(
-        (p) => sectionsOf(promptFor(state, p.id, "SPEECH")).get("你的身份") ?? "",
-      ),
-    );
-    // 10 个座位、7 种角色（忠臣 4 个），身份段里还带座位号，所以应该 10 段全不同
-    expect(hints.size).toBe(state.players.length);
+  it.each([
+    { locale: "zh", seats: "座位 1 和 座位 2 中", protection: "把两个候选座位的身份关联留在私下", risk: "刺客能认出其中的坏人队友" },
+    { locale: "en", seats: "Seat 1 and Seat 2", protection: "Keep the link between your two candidate seats private", risk: "The Assassin can recognize the Evil teammate" },
+  ] as const)("$locale 的候选座位和保护提醒只进入派西维尔的私有段落", ({ locale, seats, protection, risk }) => {
+    const titles = PROMPT_COPY[locale].titles;
+    const percival = sectionsOf(promptFor(state, 3, "TEAM_PROPOSAL", locale), locale);
+    expect(percival.get(titles.knowledge)).toContain(seats);
+    expect(percival.get(titles.identity)).toContain(protection);
+    expect(percival.get(titles.identity)).toContain(risk);
+
+    for (const [title, body] of percival) {
+      if (title !== titles.identity) expect(body, title).not.toContain(protection);
+      if (title !== titles.knowledge) expect(body, title).not.toContain(seats);
+    }
+    for (const { id } of state.players.filter((player) => player.role !== "PERCIVAL")) {
+      const other = sectionsOf(promptFor(state, id, "TEAM_PROPOSAL", locale), locale);
+      expect(other.get(titles.identity), `seat ${id}`).not.toContain(protection);
+      expect(other.get(titles.knowledge), `seat ${id}`).not.toContain(seats);
+    }
+  });
+
+  it.each(["zh", "en"] as const)("%s 的八种角色分别收到对应的玩法指南", (locale) => {
+    const minionState = build(TEN.map((role) => role === "OBERON" ? "MINION" : role));
+    const guides = (locale === "zh" ? zhCopy : enCopy).roles;
+    const seen = new Set<Role>();
+
+    for (const game of [state, minionState]) {
+      for (const { id, role } of game.players) {
+        if (seen.has(role)) continue;
+        seen.add(role);
+        const sections = sectionsOf(promptFor(game, id, "SPEECH", locale), locale);
+        const identity = sections.get(PROMPT_COPY[locale].titles.identity);
+        const guide = guides[role].guide;
+        expect(guide.trim(), role).not.toBe("");
+        expect(identity?.split("\n"), role).toContain(guide);
+      }
+    }
+
+    expect([...seen].sort()).toEqual(Object.keys(guides).sort());
+  });
+});
+
+describe("回应先前公开发言", () => {
+  const cases = [
+    {
+      locale: "zh",
+      question: "座位 4，你上次为什么投反对？",
+      mention: "座位 4 在这支队伍里。",
+      discussion: "选与当前提议最相关的一条，开头简短回应",
+      mentionOnly: "单纯被点名不用回应",
+      proposal: "把回应融进组队理由",
+      noQuestion: "没有相关问题时，直接解释取舍",
+    },
+    {
+      locale: "en",
+      question: "Seat 4, why did you vote against the last team?",
+      mention: "Seat 4 is on the team.",
+      discussion: "pick the point most relevant to this proposal and address it briefly up front",
+      mentionOnly: "A bare mention of your seat does not call for a reply",
+      proposal: "address one point as part of your explanation",
+      noQuestion: "If there is no relevant question, explain the trade-off directly",
+    },
+  ] as const;
+
+  it.each(cases)("$locale 讨论提示保留真人原话，并区分具体质疑与点名", ({ locale, question, mention, discussion, mentionOnly }) => {
+    const titles = PROMPT_COPY[locale].titles;
+    for (const content of [question, mention]) {
+      const state = build(TEN, {
+        phase: "PROPOSAL_DISCUSSION",
+        currentLeaderId: 0,
+        proposedTeam: [0, 2, 3],
+        speeches: [{ seq: 0, playerId: 2, phase: "PROPOSAL_DISCUSSION", missionIndex: 0, attempt: 0, content }],
+      }, { speakingOrder: TEN.map((_, id) => id), speakerIndex: 3 });
+      state.players[2]!.isHuman = true;
+      const sections = sectionsOf(promptFor(state, 3, "SPEECH", locale), locale);
+      const decision = sections.get(titles.decision);
+      expect(sections.get(titles.speeches)).toContain(content);
+      expect(decision).toContain(discussion);
+      expect(decision).toContain(mentionOnly);
+    }
+  });
+
+  it.each(cases)("$locale 队长说明可接住相关质疑，开局没有发言时直接解释取舍", ({ locale, question, proposal, noQuestion }) => {
+    const copy = PROMPT_COPY[locale];
+    const opening = sectionsOf(promptFor(build(TEN), 3, "TEAM_PROPOSAL", locale), locale);
+    expect(opening.get(copy.titles.speeches)).toBe(copy.speeches.empty);
+    expect(opening.get(copy.titles.decision)).toContain(noQuestion);
+
+    const repeat = build(TEN, {
+      rejectCount: 1,
+      speeches: [{ seq: 0, playerId: 2, phase: "PROPOSAL_DISCUSSION", missionIndex: 0, attempt: 0, content: question }],
+    });
+    repeat.players[2]!.isHuman = true;
+    const sections = sectionsOf(promptFor(repeat, 3, "TEAM_PROPOSAL", locale), locale);
+    expect(sections.get(copy.titles.speeches)).toContain(question);
+    expect(sections.get(copy.titles.decision)).toContain(proposal);
   });
 });
 

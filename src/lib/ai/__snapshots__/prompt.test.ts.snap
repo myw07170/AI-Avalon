@@ -28,7 +28,7 @@ exports[`快照 > 刺客在刺杀阶段的完整 prompt 1`] = `
 【你的身份】
 你是座位 8「P7」，角色是刺客，属于坏人阵营。
 能力：看到除了奥伯伦以外的所有坏人。3次任务成功后由你指定刺杀目标，命中梅林则坏人阵营获胜。
-终局若好人集齐 3 分，你要指认梅林。全程留意谁的判断准得反常、谁在不该有把握的时候有把握，那多半就是他。
+为终局指认梅林持续留意那些看似好人的玩家，尤其是谁在公开证据不足时反复判断准确，或总能提前把队伍从某些座位身边引开。把多轮的发言、选人和投票连起来看，先排除已知坏人，再判断谁像梅林。
 以上这几行只有你自己知道，别人看不到，也不要在公开发言里复述。
 
 【你知道的】
@@ -103,7 +103,7 @@ A round can be rejected at most 5 times; hitting that limit hands the game to Ev
 ## Your Identity
 You are Seat 8, "P7". Your role is Assassin, on the Evil side.
 Your ability: Once Good scores 3, you name one player as Merlin. A hit hands the game to Evil.
-If Good reaches 3 points you have to name Merlin. All game, watch for the player whose reads are unnaturally accurate, who is certain when nobody should be certain. That is usually him.
+Watch the players who seem Good so you can identify Merlin at the end. Look for someone who is repeatedly right when there is little public evidence, or who consistently steers teams away from certain seats early. Compare their speeches, picks, and votes across rounds. Rule out known Evil seats before deciding who looks like Merlin.
 Only you can see the lines above. Nobody else can, and you must not repeat them in anything you say out loud.
 
 ## What You Know
@@ -178,7 +178,7 @@ exports[`快照 > 忠臣在提议讨论的完整 prompt 1`] = `
 【你的身份】
 你是座位 10「P9」，角色是忠臣，属于好人阵营。
 能力：没有任何视野信息。
-你的价值在于抓矛盾：谁的发言和投票对不上，谁在任务失败后急着撇清。别怕站错——沉默的好人对好人方没有任何帮助。
+把发言、组队票和任务结果对在一起。发现谁的说法与实际投票不符，就请对方解释那一次投票。把怀疑说成推测，说明你依据的事实和哪条新信息会让你改主意。
 以上这几行只有你自己知道，别人看不到，也不要在公开发言里复述。
 你是好人：只要你上队，任务票就只能是成功。好人交不出失败票。
 
@@ -207,10 +207,10 @@ exports[`快照 > 忠臣在提议讨论的完整 prompt 1`] = `
 暂无发言。
 
 【本次决策】
-现在是提议讨论，轮到你发言。队伍已经报出来了，投票还没开始——你的发言会影响别人怎么投。任务结果里最能支持你立场的一点，得自己说出来。
+现在是提议讨论，轮到你发言。队伍已经报出来了，投票还没开始。
 你是第 7/10 个发言。
 已发言：座位 4、5、6、7、8、9；还没发言：座位 1、2、3。
-发言用 1-3 句。首句说清你的立场、保留意见或最想问的问题，再补一条关键依据。没有新信息时，一句就够。本轮再次提议时，优先回应队伍变化或新证据。保留你自己的口吻，篇幅按本回合要求。
+发言用 1-3 句。如果已公开的发言中有人向你提出具体问题或质疑，选与当前提议最相关的一条，开头简短回应。你可以直接回答、反问，或在涉及私有视角时只谈公开依据。单纯被点名不用回应。没有相关问题时，直接表明立场或给出一条依据。有相关任务结果时，挑最能支撑你判断的一点说出来。本轮再次提议时，留意队伍变化或新证据。保持你自己的口吻。
 你可以坦诚、含糊、试探、反驳、带节奏、保护别人，或者暂时保留判断。
 这段话**所有人都看得见**，包括对面阵营的人。
 不要说出自己的真实角色，也不要说明你是怎么拿到这些信息的——说了这局就没得玩了。
@@ -256,7 +256,7 @@ A round can be rejected at most 5 times; hitting that limit hands the game to Ev
 ## Your Identity
 You are Seat 10, "P9". Your role is Loyal Servant, on the Good side.
 Your ability: No extra information at all. You have only deduction.
-Your value is catching contradictions: whose words do not match their votes, who rushes to distance themselves after a failed mission. Do not be afraid of being wrong — a silent Good player is worth nothing to Good.
+Compare what people said with their team votes and mission results. When someone's words conflict with their vote, ask about that specific vote. Treat suspicion as a theory and explain what fact supports it and what new evidence could change your mind.
 Only you can see the lines above. Nobody else can, and you must not repeat them in anything you say out loud.
 You are Good: if you go on a mission, your card can only be success. Good players cannot produce a fail card.
 
@@ -285,10 +285,10 @@ Proposals and votes: none yet
 Nothing has been said yet.
 
 ## Your Decision
-This is the proposal discussion and it is your turn. The team is on the table and voting has not started — what you say will move other people's votes. If a mission result supports your position, mention the most relevant detail.
+It is your turn in the proposal discussion. The team is on the table and voting has not started.
 You are speaker 7 of 10.
 Already spoke: Seats 4, 5, 6, 7, 8, 9. Yet to speak: Seats 1, 2, 3.
-Speak in 1-3 sentences. Open with your position, reservation, or most important question. Give one key reason. One sentence is enough if you have nothing new to add. On a repeat proposal for this mission, focus on changes in the team or new evidence. Keep your own voice within this length.
+Speak in 1-3 sentences. If someone asked you a specific question or challenged you in an earlier public speech, pick the point most relevant to this proposal and address it briefly up front. You can answer, ask a question back, or stick to public evidence if the question touches on private knowledge. A bare mention of your seat does not call for a reply. If there is no relevant question, give your position or one reason directly. If a mission result supports your position, mention the most relevant detail. On a repeat proposal for this mission, look for changes in the lineup or new evidence. Keep your own voice.
 You can be candid, vague, probing, combative, herd the table, shield someone, or hold your judgement for now.
 **Everyone can see this**, including the players on the other side.
 Do not state your real role, and do not explain how you came by what you know — say either and the game is over.
@@ -334,7 +334,7 @@ exports[`快照 > 梅林在组队阶段的完整 prompt 1`] = `
 【你的身份】
 你是座位 1「P0」，角色是梅林，属于好人阵营。
 能力：“好人头头”：看到除了莫德雷德以外的所有坏人。被刺客命中则好人阵营失败。
-你知道谁是坏人，但绝不能把名单说得太明——刺客全程在找你，你说得越准，死得越快。用暗示和引导让好人自己得出结论，必要时故意留一点模糊。
+用公开的发言、票型和任务结果引导好人，让他们自己走到你看见的方向。避免公开你看到的坏人名单，也别露出公开证据解释不了的把握。莫德雷德不在你的视角里，没看到某人是坏人不等于他清白。
 以上这几行只有你自己知道，别人看不到，也不要在公开发言里复述。
 你是好人：只要你上队，任务票就只能是成功。好人交不出失败票。
 
@@ -373,8 +373,8 @@ exports[`快照 > 梅林在组队阶段的完整 prompt 1`] = `
 轮到你当队长组队。请从全体玩家中选出**恰好 4 人**执行第 2 轮任务。
 可选座位：座位 1、2、3、4、5、6、7、8、9、10（可以选你自己，也可以不选）。
 队伍里不能有重复座位。
-组队前先回顾【历史】里每一轮的结果，以及每支队伍上过谁——哪些人一起上过出失败票的车，是你现在唯一的硬证据。
-公开的选人说明（statement）用 2-3 句。首句交代为什么选这队，再说最关键的一处取舍。本轮再次提议时，优先讲队伍有什么变化，或哪条新证据影响了选人。保留你自己的口吻，篇幅按本回合要求。
+组队前回顾【历史】里的选人、票型和任务结果。留意哪些人一起上过出失败票的队伍。
+公开的选人说明（statement）用 2-3 句。先交代为什么选这队，再说明最关键的取舍。如果此前已有与这次选人相关的具体问题或质疑，从公开发言中挑一条，把回应融进组队理由。没有相关问题时，直接解释取舍。本轮再次提议时，优先讲队伍有什么变化，或哪条新证据影响了选人。保持你自己的口吻。
 **这段说明就是你在本次提议讨论里的发言**，会立刻公开给所有人。讨论从下一位开始。
 这段话**所有人都看得见**，包括对面阵营的人。
 不要说出自己的真实角色，也不要说明你是怎么拿到这些信息的——说了这局就没得玩了。
@@ -419,7 +419,7 @@ A round can be rejected at most 5 times; hitting that limit hands the game to Ev
 ## Your Identity
 You are Seat 1, "P0". Your role is Merlin, on the Good side.
 Your ability: You see every Evil player except Mordred. If the Assassin names you, Good loses everything.
-You know who the Evil players are, but you must never name them cleanly — the Assassin is hunting you the whole game, and the more precise you are, the faster you die. Steer with hints and questions so the Good players reach the conclusion themselves, and leave some of it deliberately vague.
+Use public speeches, votes, and mission results to guide Good toward what you can see, so they can reach their own conclusions. Keep the list of Evil seats to yourself and avoid showing certainty that the public evidence cannot explain. Mordred is hidden from your sight, so a seat you do not see as Evil is not necessarily Good.
 Only you can see the lines above. Nobody else can, and you must not repeat them in anything you say out loud.
 You are Good: if you go on a mission, your card can only be success. Good players cannot produce a fail card.
 
@@ -458,8 +458,8 @@ These all happened to you. Nobody else is obliged to bring them up:
 You are Leader. Pick **exactly 4 players** for Mission 2.
 Available: Seats 1, 2, 3, 4, 5, 6, 7, 8, 9, 10. You may put yourself on the team, or not.
 The same seat cannot appear twice.
-Before you pick, go back through the "History" section: what each mission returned, and who was on each team. Who has ridden together on a team that produced fails is the only hard evidence you have.
-Give your public team explanation (statement) in 2-3 sentences. Open with why you picked this team, then explain the most important trade-off. On a repeat proposal for this mission, focus on what changed in the team or which new evidence shaped the pick. Keep your own voice within this length.
+Before you pick, go back through the picks, votes, and mission results in the "History" section. Pay attention to who was on the same teams when fail cards turned up.
+Give your public team explanation (statement) in 2-3 sentences. Open with why you picked this team, then explain the most important trade-off. If an earlier public question or challenge bears on this pick, address one point as part of your explanation. If there is no relevant question, explain the trade-off directly. On a repeat proposal for this mission, focus on what changed in the team or which new evidence shaped the pick. Keep your own voice.
 **That statement is your speech for this proposal discussion**, and it goes public immediately. The discussion starts with the next speaker.
 **Everyone can see this**, including the players on the other side.
 Do not state your real role, and do not explain how you came by what you know — say either and the game is over.

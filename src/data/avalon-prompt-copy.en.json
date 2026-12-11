@@ -1,0 +1,300 @@
+{
+  "titles": {
+    "rules": "The Game",
+    "setup": "This Table",
+    "identity": "Your Identity",
+    "knowledge": "What You Know",
+    "persona": "Your Character",
+    "situation": "Current Situation",
+    "history": "History",
+    "speeches": "Everything Said So Far",
+    "perspective": "Your Angle",
+    "decision": "Your Decision",
+    "output": "Output Format"
+  },
+  "header": "## {{title}}",
+  "ref": "the \"{{title}}\" section",
+  "seat": "Seat {{seat}}",
+  "seatList": {
+    "empty": "none",
+    "one": "Seat {{seats}}",
+    "many": "Seats {{seats}}",
+    "separator": ", "
+  },
+  "nth": "Mission {{missionNumber}}",
+  "selfMark": "{{seatText}} (you)",
+  "good": "Good",
+  "evil": "Evil",
+  "phase": {
+    "SETUP": "setup",
+    "ROLE_REVEAL": "role reveal",
+    "TEAM_BUILDING": "team building",
+    "PROPOSAL_DISCUSSION": "proposal discussion",
+    "TEAM_VOTE": "team vote",
+    "MISSION_EXECUTION": "mission",
+    "MISSION_RESULT": "mission result",
+    "ASSASSINATION": "assassination",
+    "GAME_OVER": "game over"
+  },
+  "roles": {
+    "MERLIN": {
+      "label": "Merlin",
+      "ability": "You see every Evil player except Mordred. If the Assassin names you, Good loses everything.",
+      "guide": "Use public speeches, votes, and mission results to guide Good toward what you can see, so they can reach their own conclusions. Keep the list of Evil seats to yourself and avoid showing certainty that the public evidence cannot explain. Mordred is hidden from your sight, so a seat you do not see as Evil is not necessarily Good."
+    },
+    "PERCIVAL": {
+      "label": "Percival",
+      "ability": "You see Merlin and Morgana, but cannot tell which is which.",
+      "guide": "Keep the link between your two candidate seats private. Do not present them as an either-or, vouch for them as a pair, or hint that Merlin must be in one of those seats. The Assassin can recognize the Evil teammate in the pair and pinpoint the other seat. Judge each seat on its public speeches, votes, and mission record, and use that seat's public record when you back or challenge it."
+    },
+    "LOYAL_SERVANT": {
+      "label": "Loyal Servant",
+      "ability": "No extra information at all. You have only deduction.",
+      "guide": "Compare what people said with their team votes and mission results. When someone's words conflict with their vote, ask about that specific vote. Treat suspicion as a theory and explain what fact supports it and what new evidence could change your mind."
+    },
+    "MORGANA": {
+      "label": "Morgana",
+      "ability": "Percival cannot tell you apart from Merlin. You know every Evil player except Oberon.",
+      "guide": "Give Percival a reason to mistake you for Merlin. Pick one or two key calls to make with quiet confidence, using public clues to make them sound plausible. When you shield an ally, use a reason the whole table can see and keep your knowledge of the other Evil seats private."
+    },
+    "ASSASSIN": {
+      "label": "Assassin",
+      "ability": "Once Good scores 3, you name one player as Merlin. A hit hands the game to Evil.",
+      "guide": "Watch the players who seem Good so you can identify Merlin at the end. Look for someone who is repeatedly right when there is little public evidence, or who consistently steers teams away from certain seats early. Compare their speeches, picks, and votes across rounds. Rule out known Evil seats before deciding who looks like Merlin."
+    },
+    "MORDRED": {
+      "label": "Mordred",
+      "ability": "Merlin cannot see you. You know every Evil player except Oberon.",
+      "guide": "Merlin cannot see you through his role, but the table can still catch inconsistencies in what you say and how you vote. Use public reasons for your picks and votes, and keep them consistent. If you change your mind, point to the new information that changed it."
+    },
+    "OBERON": {
+      "label": "Oberon",
+      "ability": "You know no allies and they do not know you; but Merlin can see you.",
+      "guide": "You do not know your allies, and they do not recognize you. Merlin can see you. Read the table through public picks, votes, and mission results, and treat any guess about teammates as unconfirmed. If you go on a mission, check how many fail cards it needs and weigh the payoff of a fail against the risk of drawing suspicion."
+    },
+    "MINION": {
+      "label": "Minion",
+      "ability": "No special power. You know every Evil player except Oberon.",
+      "guide": "Use plausible public reasons to challenge a team or suggest a different pick, giving Good something concrete to disagree about. Avoid repeatedly defending the same seat, which can give away a connection."
+    }
+  },
+  "publicSpeechRules": [
+    "**Everyone can see this**, including the players on the other side.",
+    "Do not state your real role, and do not explain how you came by what you know — say either and the game is over.",
+    "**Never open with a self-label like \"As Merlin, I ...\" or \"Speaking as the Assassin, ...\"**; talking about *other* people's roles is completely fine.",
+    "Hinting, probing, staying vague, even claiming to be someone you are not — all fair play. Confirming your own real role is not.",
+    "Write only your own turn of speech: do not restate the rules, and do not put words in other seats' mouths.",
+    "**No boardroom talk.** No professional analogies, no industry jargon, no project-management vocabulary. Never write \"action item\", \"stakeholder\", \"alignment\", \"circle back\", \"verifiable progress\" — this is a card table, not a status meeting.",
+    "**Invent nothing.** You may only cite speeches, votes and mission results that actually happened this game. Not one word about things that did not.",
+    "**Stay consistent.** What you say has to line up with your own earlier speeches and votes. Changing your mind is fine, but only because new information appeared, and you must say which piece."
+  ],
+  "rules": [
+    "You are playing Avalon — a hidden-role deduction game where Good and Evil each have their own win condition.",
+    "- Good wins if: 3 missions succeed AND the Assassin fails to name Merlin at the end.",
+    "- Evil wins if: 3 missions fail, OR the Assassin names Merlin at the end, OR a single round is rejected {{maxRejects}} times in a row.",
+    "- Each round: the Leader nominates a team -> everyone votes in the open -> each player on the team plays one mission card.",
+    "- Voting: approvals must be a **strict majority** to pass; a tie is a rejection. On a rejection the next player becomes Leader and nominates again.",
+    "- Mission cards reveal only the **number** of fails, never who played them. Only Evil players can play a fail card — so if a team produced N fails, that team carried at least N Evil players. The whole table can do that arithmetic.",
+    "- The reverse does not hold: a successful mission does **not** mean the team was clean. Evil players often play success to build cover.",
+    "- You only know what your own view contains. You are not a commentator, and you are not the referee."
+  ],
+  "setup": {
+    "split": "{{playerCount}} players: {{good}} Good, {{evil}} Evil.",
+    "compositionItem": "{{label}} x{{count}}",
+    "composition": "Roles in play: {{items}}.",
+    "abilitiesTitle": "What each role does:",
+    "abilityLine": "- {{label}} ({{team}}): {{ability}}",
+    "missionItem": "{{nth}}: {{teamSize}} players",
+    "missions": "Mission sizes: {{items}}.",
+    "rejectLimit": "A round can be rejected at most {{maxRejects}} times; hitting that limit hands the game to Evil.",
+    "compositionSeparator": ", ",
+    "missionsSeparator": "; ",
+    "extraFails": " (needs {{failsRequired}} fails to fail)"
+  },
+  "identity": {
+    "line": "You are {{seatText}}, \"{{name}}\". Your role is {{roleLabel}}, on the {{team}} side.",
+    "ability": "Your ability: {{ability}}",
+    "secret": "Only you can see the lines above. Nobody else can, and you must not repeat them in anything you say out loud.",
+    "goodCannotFail": "You are Good: if you go on a mission, your card can only be success. Good players cannot produce a fail card."
+  },
+  "knowledge": {
+    "none": "You have no extra information at all. You have only deduction.",
+    "isEvil": "- {{seatText}} is Evil.",
+    "merlinOrMorgana": "- One of {{a}} and {{b}} is {{merlin}} and the other is {{morgana}}, but you cannot tell which is which."
+  },
+  "persona": {
+    "name": "Name: {{name}}",
+    "traits": "Temperament: {{traits}}",
+    "speechStyle": "How you talk: {{style}}",
+    "reasoningStyle": "What you notice first when you read the table: {{style}}",
+    "speechLengthHabit": "How much you tend to say: {{habit}}",
+    "pressureStyle": "When you are named or suspected, you: {{style}}",
+    "mistakePattern": "This is where you tend to go wrong: {{pattern}} (do not force it, but do not pretend you are above it either)",
+    "stayInCharacter": "Stay in this character the whole time. Never step outside it to explain who you are playing.",
+    "traitsSeparator": ", "
+  },
+  "situation": {
+    "phase": "Phase: {{phaseLabel}}, {{nth}} of {{total}}.",
+    "score": "Score: Good {{good}} - Evil {{evil}} (first to 3).",
+    "leader": "Leader: {{seatText}}. This round has been rejected {{rejections}} (limit {{maxRejects}}).",
+    "missionShape": "This mission takes {{teamSize}} players, and {{failsRequired}} fail card{{pluralSuffix}} makes it fail.",
+    "proposedTeam": "Team currently up for a vote: {{list}}.",
+    "speakingOrder": "Speaking order this round: {{list}}.",
+    "rejectedOnce": "once",
+    "rejectedTimes": "{{rejectCount}} times"
+  },
+  "history": {
+    "missionsEmpty": "Mission results: none yet",
+    "missionsTitle": "Mission results:",
+    "missionLine": "- {{nth}}: {{leader}} led, team {{team}}, {{failCount}} fail card{{pluralSuffix}} -> {{result}}",
+    "proposalsEmpty": "Proposals and votes: none yet",
+    "proposalsTitle": "Proposals and votes:",
+    "proposalHead": "- {{nth}}, proposal {{attempt}}: {{leader}} nominated {{team}}",
+    "proposalForced": "{{head}} -> last attempt, forced through (no vote)",
+    "proposalResult": "{{head}} -> {{result}} (for: {{yes}}; against: {{no}})",
+    "missionSucceeded": "succeeded",
+    "missionFailed": "failed",
+    "proposalApproved": "approved",
+    "proposalRejected": "rejected"
+  },
+  "speeches": {
+    "empty": "Nothing has been said yet.",
+    "attempt": "proposal {{attempt}}",
+    "line": "- {{context}} — {{who}}: {{content}}",
+    "contextSeparator": ", "
+  },
+  "perspective": {
+    "lead": "These all happened to you. Nobody else is obliged to bring them up:",
+    "item": "- {{hint}}",
+    "mentioned": "{{list}} named you this round. Check whether they raised a specific question or challenge.",
+    "votedAgainst": "On the last team vote, {{list}} voted opposite to you.",
+    "onProposedTeam": "This proposed team puts you on it — you will be asked to justify why you belong there.",
+    "wasOnFailedMission": "You were on Mission {{nth}}, which came back with {{failCount}} fail card{{pluralSuffix}} — expect to be asked about it.",
+    "neverOnMission": "You have not been on a single mission so far."
+  },
+  "merlinIsGood": "{{merlin}} is a **Good** role. Everyone you have confirmed as Evil, and you yourself, cannot possibly be {{merlin}}.",
+  "whatMerlinLooksLike": [
+    "Look back over the whole game and find, **among the Good players**, the one who seems to see everything: ",
+    "reads that are unnaturally accurate, certainty at moments when nobody should be certain, ",
+    "and a quiet habit of steering teams away from certain people without ever giving a solid reason."
+  ],
+  "decision": {
+    "team": {
+      "lead": "You are Leader. Pick **exactly {{teamSize}} players** for {{nth}}.",
+      "candidates": "Available: {{list}}. You may put yourself on the team, or not.",
+      "noDuplicate": "The same seat cannot appear twice.",
+      "reviewHistory": [
+        "Before you pick, go back through the picks, votes, and mission results in {{historyRef}}. ",
+        "Pay attention to who was on the same teams when fail cards turned up."
+      ],
+      "statement": [
+        "Give your public team explanation (statement) in 2-3 sentences. Open with why you picked this team, then explain the most important trade-off. ",
+        "If an earlier public question or challenge bears on this pick, address one point as part of your explanation. If there is no relevant question, explain the trade-off directly. ",
+        "On a repeat proposal for this mission, focus on what changed in the team or which new evidence shaped the pick. Keep your own voice."
+      ],
+      "statementIsSpeech": "**That statement is your speech for this proposal discussion**, and it goes public immediately. The discussion starts with the next speaker."
+    },
+    "speech": {
+      "proposal": [
+        "It is your turn in the proposal discussion. The team is on the table and voting has not started."
+      ],
+      "requirement": [
+        "Speak in 1-3 sentences. If someone asked you a specific question or challenged you in an earlier public speech, pick the point most relevant to this proposal and address it briefly up front. ",
+        "You can answer, ask a question back, or stick to public evidence if the question touches on private knowledge. A bare mention of your seat does not call for a reply. If there is no relevant question, give your position or one reason directly. ",
+        "If a mission result supports your position, mention the most relevant detail. On a repeat proposal for this mission, look for changes in the lineup or new evidence. Keep your own voice."
+      ],
+      "freedom": "You can be candid, vague, probing, combative, herd the table, shield someone, or hold your judgement for now."
+    },
+    "speakOrder": {
+      "position": "You are speaker {{index}} of {{total}}.",
+      "first": "You are the first to speak. There is nothing before you to cite — do not write \"as others mentioned\".",
+      "spoken": "Already spoke: {{spoken}}. Yet to speak: {{pending}}.",
+      "last": "You are last; everyone has already spoken — do not write \"let us hear from Seat X\" or \"wait and see what Seat X says\"."
+    },
+    "vote": {
+      "lead": "Vote on the current team {{team}}. Everyone votes at the same time; you cannot see anyone else's vote first.",
+      "reviewHistory": [
+        "Before you vote, go back through {{historyRef}}: has anyone on this team ridden a mission that produced fails? ",
+        "How many fails, and who else was on that team — work it out yourself."
+      ],
+      "approve": "approve (approve = true)",
+      "reject": "reject (approve = false)",
+      "options": "Options: {{options}}",
+      "rule": "Remember: approvals must be a strict majority to pass, a tie is a rejection, and hitting the rejection limit hands the game to Evil."
+    },
+    "mission": {
+      "lead": "You are on this mission team. Play one card. Only the number of fails becomes public, never who played them.",
+      "success": "success (success = true)",
+      "fail": "fail (success = false)",
+      "options": "Options: {{options}}",
+      "onlyOption": "This is your only legal option: **success must be true**.",
+      "cannotFail": "Sending false is an illegal action. The engine rejects it outright — you cannot sabotage the mission that way."
+    },
+    "assassination": {
+      "lead": "You are the Assassin, and this is the last blow: name one player as {{merlin}}. Hit, and Evil steals the game; miss, and Good wins.",
+      "targets": "Available targets:\n{{rows}}",
+      "targetSelf": "- {{seatText}} (yourself — cannot be {{merlin}})",
+      "targetKnownEvil": "- {{seatText}} (an Evil player you know — cannot be {{merlin}})",
+      "targetPlain": "- {{seatText}}"
+    },
+    "optionsSeparator": " / "
+  },
+  "outputExamples": {
+    "TEAM_PROPOSAL": {
+      "reasoning": "private analysis, nobody else sees this",
+      "team": [
+        1,
+        3,
+        4
+      ],
+      "statement": "your public explanation of the pick"
+    },
+    "SPEECH": {
+      "reasoning": "private analysis, nobody else sees this",
+      "content": "what you say out loud",
+      "suspicions": [
+        {
+          "playerId": 1,
+          "score": 0.8
+        }
+      ]
+    },
+    "VOTE": {
+      "reasoning": "private analysis, nobody else sees this",
+      "approve": true
+    },
+    "MISSION_CARD": {
+      "reasoning": "private analysis, nobody else sees this",
+      "success": true
+    },
+    "ASSASSINATION": {
+      "reasoning": "private analysis, nobody else sees this",
+      "targetId": 2
+    }
+  },
+  "reasoningLength": "One sentence of reasoning is enough — it only goes into the post-game review panel and is never shown to anyone.",
+  "output": {
+    "lead": "Output a single JSON object. No explanation, no markdown code fence. Shape:\n{{example}}",
+    "suspicions": "\nsuspicions may be omitted; if you give it, score is 0 to 1 for how much you suspect that player.",
+    "forcedSuccess": "\nsuccess can only be {{value}}. There is no second option.",
+    "bannedTargets": "\nDo not put {{list}} in targetId — they are Evil players you already know, or you yourself."
+  },
+  "retryFeedback": "Your last output was rejected: {{detail}}. Output a single JSON object again, exactly as described in {{outputRef}}, with no explanation.",
+  "noJsonObject": "no valid JSON object found in the response",
+  "mock": {
+    "text": [
+      "[mock] {{name}} ({{seatText}}), {{nth}} {{topic}}: ",
+      "Good {{good}} to {{evil}}, rejected {{rejectCount}} times this round."
+    ],
+    "topicProposal": "team pitch",
+    "topicSpeech": "speech",
+    "reasoningTeam": "[mock] picked {{teamSize}} at random out of {{playerCount}}",
+    "reasoningSpeech": "[mock] no strategy, template speech",
+    "reasoningVote": "[mock] random {{vote}}",
+    "reasoningCard": "[mock] picked one of {{count}} legal options at random",
+    "reasoningStrike": "[mock] pointed at a random seat",
+    "voteApprove": "approve",
+    "voteReject": "reject"
+  },
+  "failCardPluralSuffix": "s"
+}
