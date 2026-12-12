@@ -89,7 +89,7 @@ export const zh = {
     advancedStats: "模型耗时", pending: "待继续",
   },
   app: {
-    title: "阿瓦隆",
+    title: "AI阿瓦隆",
     tagline: "一个人，一桌会说话的 AI。",
     /** 语言切换按钮上的字。指向的是**切过去之后**的语言 */
     localeShort: "中",

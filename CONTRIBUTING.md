@@ -1,10 +1,10 @@
-# Contributing to Avalon
+# Contributing to AI Avalon
 
-Thanks for helping improve Avalon. Changes are easiest to review when they preserve the project's central guarantees: deterministic game rules and strict isolation of hidden information.
+Thanks for helping improve AI Avalon. Changes are easiest to review when they preserve the project's central guarantees: deterministic game rules and strict isolation of hidden information.
 
 ## Set up the project
 
-You need Node.js 20.9 or later and pnpm 11.2.2.
+Use Node.js 24 and the pinned pnpm 11.2.2.
 
 ```bash
 corepack enable
@@ -80,6 +80,6 @@ Keep each change focused and explain the behavior being protected, especially fo
 
 ## Contribution license
 
-Unless explicitly stated otherwise, any contribution intentionally submitted for inclusion in Avalon is provided under the [Apache License 2.0](./LICENSE).
+Unless explicitly stated otherwise, any contribution intentionally submitted for inclusion in AI Avalon is provided under the [Apache License 2.0](./LICENSE).
 
 Security vulnerabilities should not be filed as public issues. Follow [`SECURITY.md`](./SECURITY.md) instead.

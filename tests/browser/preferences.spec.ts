@@ -21,9 +21,12 @@ test.afterEach(async ({ page }) => {
 
 async function expectLocale(page: Page, locale: "zh" | "en") {
   const html = page.locator("html");
+  const title = locale === "zh" ? "AI阿瓦隆" : "AI Avalon";
   await expect(html).toHaveAttribute("data-locale", locale);
   await expect(html).toHaveAttribute("lang", locale === "zh" ? "zh-CN" : "en");
-  await expect(page).toHaveTitle(locale === "zh" ? "阿瓦隆" : "Avalon");
+  await expect(page).toHaveTitle(title);
+  const homeLink = page.getByRole("banner").getByRole("link", { name: title, exact: true });
+  await expect(homeLink.getByText(title, { exact: true })).toBeVisible();
   await expect(page.getByRole("button", {
     name: locale === "zh" ? "Switch to English" : "切换到中文", exact: true,
   })).toBeVisible();
@@ -71,6 +74,7 @@ test.describe("English browser", () => {
   test.use({ locale: "en-US" });
 
   test("manual language choice survives refresh", async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 812 });
     await page.goto("/");
     await expectLocale(page, "en");
     await page.getByRole("button", { name: "切换到中文", exact: true }).click();
